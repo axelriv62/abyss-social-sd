@@ -5,7 +5,7 @@ from io import BytesIO
 from PIL import Image
 
 from src.user_consts import STYLES
-from src.backend.images import sd_cpu_img2img
+from src.backend.images import sd_cpu_img2img, sd_cpu_inpainting
 
 app = Flask(__name__)
 CORS(app)
@@ -69,6 +69,80 @@ def img2img():
     except Exception as e:
         progress_state["value"] = 0
         return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
+
+
+@app.route('/generate/inpainting', methods=['POST'])
+def inpainting():
+    """
+    Endpoint to perform inpainting on an image based on a prompt and a mask.
+    The client sends a base64-encoded initial image, a base64-encoded mask image, and a text prompt.
+
+    The server processes the request using an inpainting pipeline and returns the generated image as a base64 string.
+    Progress is tracked and can be queried by the client.
+
+    :return: JSON response containing the generated image in base64 format or an error message.
+    """
+
+    global progress_state
+
+    try:
+        progress_state["value"] = 10  # Start at 10%
+
+        # Get the base64 images and prompt from the request
+        data = request.get_json()
+        image_base64 = data.get('image_base64')
+        mask_prompt = data.get('mask_prompt')
+        mask_data = data.get('mask_data')
+        prompt = data.get('prompt')
+        style = data.get('style')
+
+        if not image_base64:
+            return jsonify({"error": "Image is required"}), 400
+
+        # Append style to prompt
+        if style and style in STYLES:
+            prompt = f"{prompt}, {STYLES[style]}"
+
+        progress_state["value"] = 30  # 30% after data received
+
+        # Convert base64 to PIL Images
+        image_data = base64.b64decode(image_base64)
+        init_image = Image.open(BytesIO(image_data))
+
+        progress_state["value"] = 50  # 50% after images loaded
+
+        # Handle two cases: mask prompt (text) or mask image (drawing)
+        if mask_data:
+            # Decode mask image from drawing
+            mask_image_data = base64.b64decode(mask_data)
+            mask_image = Image.open(BytesIO(mask_image_data))
+            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_image, prompt)
+        elif mask_prompt:
+            # Use text prompt for mask generation
+            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_prompt, prompt)
+        else:
+            return jsonify({"error": "Either mask_prompt or mask_data is required"}), 400
+
+        progress_state["value"] = 80  # 80% after generation
+
+        # Convert result to base64
+        buffered = BytesIO()
+        result.save(buffered, format="PNG")
+        img_base64 = base64.b64encode(buffered.getvalue()).decode()
+
+        # Convert mask to base64
+        mask_buffered = BytesIO()
+        mask_image.save(mask_buffered, format="PNG")
+        mask_base64 = base64.b64encode(mask_buffered.getvalue()).decode()
+
+        progress_state["value"] = 100  # 100% complete
+
+        return jsonify({"generated_image": img_base64, "mask_image": mask_base64})
+
+    except Exception as e:
+        progress_state["value"] = 0
+        return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
+
 
 
 @app.route('/generate/get_progress', methods=['POST', 'OPTIONS'])
