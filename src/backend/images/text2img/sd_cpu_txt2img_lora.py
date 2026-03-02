@@ -14,6 +14,8 @@ from fastsdcpu.lora import (
     load_lora_weight,
 )
 
+from safetensors.torch import load_file
+import os
 
 
 
@@ -119,8 +121,7 @@ image.save("test_my_dog.png")"""
 # -------------------------------------------------------
 
 
-def generate(prompt: str, safetensor: str, lora_placeholder: str = None, weight: float = 1.0, steps: int = 4,
-             output: str = "output.png"):
+def generate(prompt: str, safetensor: str, lora_placeholder: str = None, weight: float = 1.0, steps: int = 4):
     """Generate an image using the LCMTextToImage model with the specified LoRA weight and path."""
 
     # Intégrer le placeholder dans le prompt si fourni
@@ -139,17 +140,11 @@ def generate(prompt: str, safetensor: str, lora_placeholder: str = None, weight:
     model = LCMTextToImage()
     model.init(lcm_diffusion_setting=setting)
 
-    lora_dir = os.path.dirname(safetensor)
-    lora_filename = os.path.basename(safetensor)
-    adapter_name = os.path.splitext(lora_filename)[0]
+    adapter_name = os.path.splitext(os.path.basename(safetensor))[0]
+    lora_state_dict = load_file(safetensor)
 
-    model.pipeline.load_lora_weights(
-        lora_dir,
-        weight_name=lora_filename,
-        adapter_name=adapter_name
-    )
+    model.pipeline.load_lora_weights(lora_state_dict, adapter_name=adapter_name)
     model.pipeline.set_adapters(["lcm", adapter_name], adapter_weights=[1.0, weight])
 
     result = model.generate(lcm_diffusion_setting=setting)
-    result[0].save(output)
     return result[0]
