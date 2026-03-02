@@ -3,9 +3,8 @@ from fastsdcpu.models.lcmdiffusion_setting  import (
     LCMDiffusionSetting,
     LCMLora,
 )
-
-from fastsdcpu.pipelines.lcm.text_to_image import LCMTextToImage
 import src.user_consts as consts
+from fastsdcpu.pipelines.lcm.text_to_image import LCMTextToImage
 import os
 
 from fastsdcpu.lora import (
@@ -21,7 +20,7 @@ from fastsdcpu.lora import (
 # -------------------------------------------------------
 # 1) Example with 3D rendering (STYLE)
 # -------------------------------------------------------
-lcm_diffusion_setting = LCMDiffusionSetting()
+"""lcm_diffusion_setting = LCMDiffusionSetting()
 lcm_diffusion_setting.prompt = "3D Render Style, 3DRenderAF, An astronaut, colorful,"
 lcm_diffusion_setting.inference_steps = 4
 lcm_diffusion_setting.use_lcm_lora = True
@@ -116,5 +115,41 @@ load_lora_weight(
 
 result = model.generate(lcm_diffusion_setting=lcm_diffusion_setting)
 image = result[0]
-image.save("test_my_dog.png")
+image.save("test_my_dog.png")"""
 # -------------------------------------------------------
+
+
+def generate(prompt: str, safetensor: str, lora_placeholder: str = None, weight: float = 1.0, steps: int = 4,
+             output: str = "output.png"):
+    """Generate an image using the LCMTextToImage model with the specified LoRA weight and path."""
+
+    # Intégrer le placeholder dans le prompt si fourni
+    if lora_placeholder:
+        if lora_placeholder not in prompt:
+            prompt = f"{lora_placeholder}, {prompt}"
+
+    setting = LCMDiffusionSetting()
+    setting.prompt = prompt
+    setting.inference_steps = steps
+    setting.use_lcm_lora = True
+    setting.lora.enabled = True
+    setting.lora.weight = weight
+    setting.lora.path = safetensor
+
+    model = LCMTextToImage()
+    model.init(lcm_diffusion_setting=setting)
+
+    lora_dir = os.path.dirname(safetensor)
+    lora_filename = os.path.basename(safetensor)
+    adapter_name = os.path.splitext(lora_filename)[0]
+
+    model.pipeline.load_lora_weights(
+        lora_dir,
+        weight_name=lora_filename,
+        adapter_name=adapter_name
+    )
+    model.pipeline.set_adapters(["lcm", adapter_name], adapter_weights=[1.0, weight])
+
+    result = model.generate(lcm_diffusion_setting=setting)
+    result[0].save(output)
+    return result[0]

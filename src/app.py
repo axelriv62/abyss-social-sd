@@ -4,6 +4,7 @@ import base64
 from io import BytesIO
 from PIL import Image
 
+from backend.images.text2img import sd_cpu_txt2img_lora
 from src.user_consts import STYLES
 from src.backend.images import sd_cpu_img2img, sd_cpu_inpainting
 from src.backend.images import sd_cpu_text2img_interpol
@@ -14,6 +15,60 @@ CORS(app)
 # Global variable to track progress
 progress_state = {"value": 0}
 
+@app.route('/generate/text_to_image_lora', methods=['POST'])
+def txt2img_lora():
+    """
+    Endpoint to generate an image based on a text prompt using a LoRA model.
+    The client sends a text prompt and an optional style.
+
+    The server processes the request using a txt2img pipeline and returns the generated image as a base64 string.
+    Progress is tracked and can be queried by the client.
+
+    :return: JSON response containing the generated image in base64 format or an error message.
+    """
+
+    global progress_state
+
+    try:
+        progress_state["value"] = 10  # Start at 10%
+
+        # Get the prompt and lora from the request
+        data = request.get_json()
+        prompt = data.get('prompt')
+        safetensors = data.get('safetensors')
+        lora_placeholder = data.get('lora_placeholder')
+        style = data.get('style')
+
+        if not prompt:
+            return jsonify({"error": "No prompt provided"}), 400
+
+        if style and style in STYLES:
+            prompt = f"{prompt}, {STYLES[style]}"
+
+        progress_state["value"] = 30  # 30% after data received
+
+        result = sd_cpu_txt2img_lora.generate(
+            prompt=prompt,
+            safetensor=safetensors,
+            lora_placeholder=lora_placeholder,
+            weight=data.get('weight', 1.0),
+            steps=data.get('steps', 8)
+        )
+
+        progress_state["value"] = 80  # 80% after generation
+
+        # Convert result to base64
+        buffered = BytesIO()
+        result.save(buffered, format="PNG")
+        img_base64 = base64.b64encode(buffered.getvalue()).decode()
+
+        progress_state["value"] = 100  # 100% complete
+
+        return jsonify({"generated_image": img_base64})
+
+    except Exception as e:
+        progress_state["value"] = 0
+        return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
 
 @app.route('/generate/image_to_image', methods=['POST'])
 def img2img():
