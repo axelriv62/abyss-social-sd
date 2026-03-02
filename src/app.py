@@ -6,6 +6,7 @@ from PIL import Image
 
 from src.user_consts import STYLES
 from src.backend.images import sd_cpu_img2img, sd_cpu_inpainting
+from src.backend.images import sd_cpu_text2img_interpol
 
 app = Flask(__name__)
 CORS(app)
@@ -143,7 +144,41 @@ def inpainting():
         progress_state["value"] = 0
         return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
 
+@app.route('/generate/text_to_image_interpolation', methods=['POST'])
+def txt2img_interpolation():
+    global progress_state
 
+    try:
+        progress_state["value"] = 10
+
+        data = request.get_json()
+        prompt = data.get('prompt')
+        style = data.get('style')
+        interpolation_option = data.get('interpolation_option', '1prompt')
+
+        if not prompt:
+            return jsonify({"error": "Prompt is required"}), 400
+
+        if style and style in STYLES:
+            prompt = f"{prompt}, {STYLES[style]}"
+
+        progress_state["value"] = 40
+
+        video_data_uri = sd_cpu_text2img_interpol.generate_video(
+            prompt=prompt,
+            interpolation_option=interpolation_option,
+            num_frames=12,
+            num_inference_steps=4,
+            guidance_scale=1.0,
+            fps=8
+        )
+
+        progress_state["value"] = 100
+        return jsonify({"generated_video": video_data_uri})
+
+    except Exception as e:
+        progress_state["value"] = 0
+        return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
 
 @app.route('/generate/get_progress', methods=['POST', 'OPTIONS'])
 def get_progress():
