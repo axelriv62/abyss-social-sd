@@ -1,4 +1,12 @@
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
+from flask_cors import CORS
+import base64
+from io import BytesIO
+from PIL import Image
+
+from src.user_consts import STYLES
+from src.backend.images import sd_cpu_img2img
+from src.backend.images.text2img import sd_cpu_txt2img
 
 app = Flask(__name__)
 CORS(app)
@@ -80,12 +88,16 @@ def generate_text_to_image():
     prompt = data.get('prompt', '')
     style = data.get('style', None)
 
-    image = generate(prompt, style)
+    progress_state["value"] = 50
 
-    image_base64 = encode_image_to_base64(image)
+    image = sd_cpu_txt2img.generate(prompt, style)
+
+    image_base64 = base64.b64encode(image).decode('utf-8')
+
+    progress_state["value"] = 100
 
     return jsonify({"generated_image": image_base64})
 
 if __name__ == '__main__':
     # Lancement de l'application.
-    app.run(debug=True)
+    app.run(debug=True, port=5005)

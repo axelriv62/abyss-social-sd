@@ -1,16 +1,20 @@
-from fastsdcpu.models.lcmdiffusion_setting import LCMDiffusionSetting
-from fastsdcpu.pipelines.lcm.text_to_image import LCMTextToImage
+from lib.fastsdcpu.models.lcmdiffusion_setting import LCMDiffusionSetting
+from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
+from .pipeline_rf import RectifiedFlowPipeline
+import torch
 
+def generate(prompt, style=None):
+    pipe = RectifiedFlowPipeline.from_pretrained("XCLIU/instaflow_0_9B_from_sd_1_5", torch_dtype=torch.float32)
 
-def generate(prompt, style=None, inference_steps=4):
-    lcm_diffusion_setting = LCMDiffusionSetting()
-    lcm_diffusion_setting.prompt = prompt
-    lcm_diffusion_setting.inference_steps = inference_steps
+    pipe.to("cpu")
 
     if style:
-        lcm_diffusion_setting.style = style
+        prompt = f"{prompt}, style: {style}"
 
-    model = LCMTextToImage()
-    model.init(lcm_diffusion_setting=lcm_diffusion_setting)
-    result = model.generate(lcm_diffusion_setting=lcm_diffusion_setting)
-    return result
+    images = pipe(prompt=prompt,
+                  num_inference_steps=1,
+                  guidance_scale=0.0).images
+
+    images[0].save("./image_instaflow.png")
+
+    return images[0]
