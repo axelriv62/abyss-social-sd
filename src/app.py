@@ -83,14 +83,17 @@ def get_progress():
 
 
 @app.route('/generate/text_to_image', methods=['POST'])
-def generate_text_to_image():
+def text2img():
+    """
+    Endpoint to generate an image based on a text prompt and an optional style.
+    """
     data = request.get_json()
     prompt = data.get('prompt', '')
     style = data.get('style', None)
 
     progress_state["value"] = 50
 
-    image = sd_cpu_txt2img.generate(prompt, style)
+    image = sd_cpu_txt2img.generate_instaflow(prompt, style)
 
     image_base64 = base64.b64encode(image).decode('utf-8')
 

@@ -1,11 +1,11 @@
-from lib.fastsdcpu.models.lcmdiffusion_setting import LCMDiffusionSetting
-from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
 from .pipeline_rf import RectifiedFlowPipeline
-import torch
+import torch, torchvision
+from diffusers.pipelines.stable_diffusion import StableDiffusionPipeline
+from .scheduler_perflow import PeRFlowScheduler
 
-def generate(prompt, style=None):
+def generate_instaflow(prompt, style=None):
+    """Generates an image based on the given prompt and style using the RectifiedFlowPipeline."""
     pipe = RectifiedFlowPipeline.from_pretrained("XCLIU/instaflow_0_9B_from_sd_1_5", torch_dtype=torch.float32)
-
     pipe.to("cpu")
 
     if style:
@@ -18,3 +18,28 @@ def generate(prompt, style=None):
     images[0].save("./image_instaflow.png")
 
     return images[0]
+
+def generate_perflow(prompt, style=None):
+    """Generates an image based on the given prompt and style using the StableDiffusionPipeline with PeRFlowScheduler."""
+    pipe = StableDiffusionPipeline.from_pretrained("hansyan/perflow-sd15-dreamshaper", torch_dtype=torch.float32)
+    pipe.scheduler = PeRFlowScheduler.from_config(pipe.scheduler.config, prediction_type="diff_eps", num_time_windows=4)
+    pipe.to("cpu", torch.float32)
+
+    generator = torch.Generator("cpu").manual_seed(1024)
+
+    if style:
+        prompt = f"{prompt}, style: {style}"
+
+    samples = pipe(
+        prompt=[prompt],
+        height=512,
+        width=512,
+        num_inference_steps=8,
+        guidance_scale=7.5,
+        generator=generator,
+        output_type='pt',
+    ).images
+
+    torchvision.utils.save_image(torchvision.utils.make_grid(samples, nrow=4), f"tmp.png")
+
+    return samples[0]
