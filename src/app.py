@@ -1,14 +1,85 @@
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
+from flask_cors import CORS
+import base64
+from io import BytesIO
+from PIL import Image
+
+from src.user_consts import STYLES
+from src.backend.images import sd_cpu_img2img
 
 app = Flask(__name__)
+CORS(app)
 
-# Exemple d'une route GET.
-@app.route('/api/connecter', methods=['GET'])
-def connecter():
-    # Se connecter ici à la base de données.
-    # Implanter toutes les opérations sur la manipulation des données.
-    return jsonify(message='La connexion est bien établie.')
+# Global variable to track progress
+progress_state = {"value": 0}
+
+
+@app.route('/generate/image_to_image', methods=['POST'])
+def img2img():
+    """
+    Endpoint to generate an image based on an initial image and a prompt.
+    The client sends a base64-encoded image, a text prompt, and an optional style.
+
+    The server processes the request using an img2img pipeline and returns the generated image as a base64 string.
+    Progress is tracked and can be queried by the client.
+
+    :return: JSON response containing the generated image in base64 format or an error message.
+    """
+
+    global progress_state
+
+    try:
+        progress_state["value"] = 10  # Start at 10%
+
+        # Get the base64 image, prompt, and style from the request
+        data = request.get_json()
+        image_base64 = data.get('image_base64')
+        prompt = data.get('prompt')
+        style = data.get('style')
+
+        if not image_base64:
+            return jsonify({"error": "No image provided"}), 400
+
+        # Append style description to prompt if style is provided
+        if style and style in STYLES:
+            prompt = f"{prompt}, {STYLES[style]}"
+
+        progress_state["value"] = 30  # 30% after data received
+
+        # Convert base64 to PIL Image
+        image_data = base64.b64decode(image_base64)
+        init_image = Image.open(BytesIO(image_data))
+
+        progress_state["value"] = 50  # 50% after image loaded
+
+        # Generate image using the img2img pipeline
+        result = sd_cpu_img2img.generate(init_image, prompt)
+
+        progress_state["value"] = 80  # 80% after generation
+
+        # Convert result to base64
+        buffered = BytesIO()
+        result.save(buffered, format="PNG")
+        img_base64 = base64.b64encode(buffered.getvalue()).decode()
+
+        progress_state["value"] = 100  # 100% complete
+
+        return jsonify({"generated_image": img_base64})
+
+    except Exception as e:
+        progress_state["value"] = 0
+        return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
+
+
+@app.route('/generate/get_progress', methods=['POST', 'OPTIONS'])
+def get_progress():
+    """
+    Endpoint to get the current progress of the image generation process.
+    :return: JSON response containing the current progress value (0-100).
+    """
+    global progress_state
+    return jsonify({"progress_value": progress_state["value"]})
+
 
 if __name__ == '__main__':
-    # Lancement de l'application.
-    app.run(debug=True)
+    app.run(debug=True, port=5005)
