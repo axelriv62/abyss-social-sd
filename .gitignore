@@ -2,4 +2,5 @@
 .venv
 env
 uv
+in
 __pycache__

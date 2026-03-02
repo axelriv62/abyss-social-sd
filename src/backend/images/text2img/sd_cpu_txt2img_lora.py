@@ -1,14 +1,14 @@
-from lib.fastsdcpu.models.lcmdiffusion_setting import (
+from fastsdcpu.models.lcmdiffusion_setting  import (
     DiffusionTask,
     LCMDiffusionSetting,
     LCMLora,
 )
 
-from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
+from fastsdcpu.pipelines.lcm.text_to_image import LCMTextToImage
 import src.user_consts as consts
 import os
 
-from lib.fastsdcpu.lora import (
+from fastsdcpu.lora import (
     get_lora_models,
     get_active_lora_weights,
     update_lora_weights,
