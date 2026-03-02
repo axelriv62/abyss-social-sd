@@ -87,15 +87,24 @@ def text2img():
     """
     Endpoint to generate an image based on a text prompt and an optional style.
     """
+    global progress_state
+
     data = request.get_json()
     prompt = data.get('prompt', '')
     style = data.get('style', None)
+    model = data.get('model', 'instaflow')
+
 
     progress_state["value"] = 50
 
-    image = sd_cpu_txt2img.generate_instaflow(prompt, style)
+    if model == 'perflow':
+        image = sd_cpu_txt2img.generate_perflow(prompt, style)
+    else:
+        image = sd_cpu_txt2img.generate_instaflow(prompt, style)
 
-    image_base64 = base64.b64encode(image).decode('utf-8')
+    buffered = BytesIO()
+    image.save(buffered, format="PNG")
+    image_base64 = base64.b64encode(buffered.getvalue()).decode('utf-8')
 
     progress_state["value"] = 100
 

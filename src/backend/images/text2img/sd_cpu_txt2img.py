@@ -1,5 +1,6 @@
 from .pipeline_rf import RectifiedFlowPipeline
-import torch, torchvision
+import torch
+from torchvision import transforms
 from diffusers.pipelines.stable_diffusion import StableDiffusionPipeline
 from .scheduler_perflow import PeRFlowScheduler
 
@@ -19,8 +20,10 @@ def generate_instaflow(prompt, style=None):
 
     return images[0]
 
+
 def generate_perflow(prompt, style=None):
     """Generates an image based on the given prompt and style using the StableDiffusionPipeline with PeRFlowScheduler."""
+
     pipe = StableDiffusionPipeline.from_pretrained("hansyan/perflow-sd15-dreamshaper", torch_dtype=torch.float32)
     pipe.scheduler = PeRFlowScheduler.from_config(pipe.scheduler.config, prediction_type="diff_eps", num_time_windows=4)
     pipe.to("cpu", torch.float32)
@@ -40,6 +43,9 @@ def generate_perflow(prompt, style=None):
         output_type='pt',
     ).images
 
-    torchvision.utils.save_image(torchvision.utils.make_grid(samples, nrow=4), f"tmp.png")
+    to_pil = transforms.ToPILImage()
+    image = to_pil(samples[0])
 
-    return samples[0]
+    image.save("./image_perflow.png")
+
+    return image
