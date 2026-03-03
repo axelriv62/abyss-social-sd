@@ -3,20 +3,50 @@ from flask_cors import CORS
 import base64
 from io import BytesIO
 from PIL import Image
+import tempfile
+import os
 
 from backend.images.text2img import sd_cpu_txt2img_lora
+from backend.prompt.prompt_engineering import enhance_prompt
 from src.user_consts import STYLES
 from src.backend.images import sd_cpu_text2img_interpol, sd_cpu_img2img, sd_cpu_inpainting
 from src.backend.images.text2img import sd_cpu_txt2img
-
 app = Flask(__name__)
 CORS(app)
 
 # Global variable to track progress
 progress_state = {"value": 0}
 
-import tempfile
-import os
+
+@app.route('/generate/text_to_image', methods=['POST'])
+def text2img():
+    """
+    Endpoint to generate an image based on a text prompt and an optional style.
+    """
+    global progress_state
+
+    data = request.get_json()
+    prompt = data.get('prompt', '')
+    prompt = enhance_prompt(prompt)
+    style = data.get('style', None)
+    model = data.get('model', 'instaflow')
+
+
+    progress_state["value"] = 50
+
+    if model == 'perflow':
+        image = sd_cpu_txt2img.generate_perflow(prompt, style)
+    else:
+        image = sd_cpu_txt2img.generate_instaflow(prompt, style)
+
+    buffered = BytesIO()
+    image.save(buffered, format="PNG")
+    image_base64 = base64.b64encode(buffered.getvalue()).decode('utf-8')
+
+    progress_state["value"] = 100
+
+    return jsonify({"generated_image": image_base64})
+
 
 @app.route('/generate/text_to_image_lora', methods=['POST'])
 def txt2img_lora():
@@ -37,7 +67,8 @@ def txt2img_lora():
         progress_state["value"] = 10
 
         data = request.get_json()
-        prompt = data.get('prompt')
+        prompt = data.get('prompt', '')
+        prompt = enhance_prompt(prompt)
         safetensors_base64 = data.get('safetensors')
         lora_placeholder = data.get('lora_placeholder')
         style = data.get('style')
@@ -85,6 +116,45 @@ def txt2img_lora():
             except Exception:
                 pass
 
+
+@app.route('/generate/text_to_image_interpolation', methods=['POST'])
+def txt2img_interpolation():
+    global progress_state
+
+    try:
+        progress_state["value"] = 10
+
+        data = request.get_json()
+        prompt = data.get('prompt', '')
+        prompt = enhance_prompt(prompt)
+        style = data.get('style')
+        interpolation_option = data.get('interpolation_option', '1prompt')
+
+        if not prompt:
+            return jsonify({"error": "Prompt is required"}), 400
+
+        if style and style in STYLES:
+            prompt = f"{prompt}, {STYLES[style]}"
+
+        progress_state["value"] = 40
+
+        video_data_uri = sd_cpu_text2img_interpol.generate_video(
+            prompt=prompt,
+            interpolation_option=interpolation_option,
+            num_frames=12,
+            num_inference_steps=4,
+            guidance_scale=1.0,
+            fps=8
+        )
+
+        progress_state["value"] = 100
+        return jsonify({"generated_video": video_data_uri})
+
+    except Exception as e:
+        progress_state["value"] = 0
+        return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
+
+
 @app.route('/generate/image_to_image', methods=['POST'])
 def img2img():
     """
@@ -105,7 +175,8 @@ def img2img():
         # Get the base64 image, prompt, and style from the request
         data = request.get_json()
         image_base64 = data.get('image_base64')
-        prompt = data.get('prompt')
+        prompt = data.get('prompt', '')
+        prompt = enhance_prompt(prompt)
         style = data.get('style')
 
         if not image_base64:
@@ -164,7 +235,8 @@ def inpainting():
         image_base64 = data.get('image_base64')
         mask_prompt = data.get('mask_prompt')
         mask_data = data.get('mask_data')
-        prompt = data.get('prompt')
+        prompt = data.get('prompt', '')
+        prompt = enhance_prompt(prompt)
         style = data.get('style')
 
         if not image_base64:
@@ -214,41 +286,6 @@ def inpainting():
         progress_state["value"] = 0
         return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
 
-@app.route('/generate/text_to_image_interpolation', methods=['POST'])
-def txt2img_interpolation():
-    global progress_state
-
-    try:
-        progress_state["value"] = 10
-
-        data = request.get_json()
-        prompt = data.get('prompt')
-        style = data.get('style')
-        interpolation_option = data.get('interpolation_option', '1prompt')
-
-        if not prompt:
-            return jsonify({"error": "Prompt is required"}), 400
-
-        if style and style in STYLES:
-            prompt = f"{prompt}, {STYLES[style]}"
-
-        progress_state["value"] = 40
-
-        video_data_uri = sd_cpu_text2img_interpol.generate_video(
-            prompt=prompt,
-            interpolation_option=interpolation_option,
-            num_frames=12,
-            num_inference_steps=4,
-            guidance_scale=1.0,
-            fps=8
-        )
-
-        progress_state["value"] = 100
-        return jsonify({"generated_video": video_data_uri})
-
-    except Exception as e:
-        progress_state["value"] = 0
-        return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
 
 @app.route('/generate/get_progress', methods=['POST', 'OPTIONS'])
 def get_progress():
@@ -258,35 +295,6 @@ def get_progress():
     """
     global progress_state
     return jsonify({"progress_value": progress_state["value"]})
-
-
-@app.route('/generate/text_to_image', methods=['POST'])
-def text2img():
-    """
-    Endpoint to generate an image based on a text prompt and an optional style.
-    """
-    global progress_state
-
-    data = request.get_json()
-    prompt = data.get('prompt', '')
-    style = data.get('style', None)
-    model = data.get('model', 'instaflow')
-
-
-    progress_state["value"] = 50
-
-    if model == 'perflow':
-        image = sd_cpu_txt2img.generate_perflow(prompt, style)
-    else:
-        image = sd_cpu_txt2img.generate_instaflow(prompt, style)
-
-    buffered = BytesIO()
-    image.save(buffered, format="PNG")
-    image_base64 = base64.b64encode(buffered.getvalue()).decode('utf-8')
-
-    progress_state["value"] = 100
-
-    return jsonify({"generated_image": image_base64})
 
 if __name__ == '__main__':
     # Lancement de l'application.
