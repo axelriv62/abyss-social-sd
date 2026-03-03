@@ -8,6 +8,7 @@ from backend.images.text2img import sd_cpu_txt2img_lora
 from src.user_consts import STYLES
 from src.backend.images import sd_cpu_text2img_interpol, sd_cpu_img2img, sd_cpu_inpainting
 from src.backend.images.text2img import sd_cpu_txt2img
+from backend.images.lora_finetuning import lora_finetuning
 
 app = Flask(__name__)
 CORS(app)
@@ -287,6 +288,36 @@ def text2img():
     progress_state["value"] = 100
 
     return jsonify({"generated_image": image_base64})
+
+@app.route('/generate/lora_finetuning', methods=['POST'])
+def generate_lora_finetuning():
+    """Endpoint to perform LoRA fine-tuning based on a text prompt and a set of input images."""
+    global progress_state
+
+    # Get the data from the request
+    data = request.get_json()
+    prompt = data.get('prompt')
+    nb_input_images = data.get('nb_input_images', 0)
+
+    # Get and decode the images
+    images = []
+    for i in range(nb_input_images):
+        image_key = f'image{i}_base64'
+        image_base64 = data.get(image_key)
+
+        # Convert base64 to PIL Image
+        image_data = base64.b64decode(image_base64)
+        image = Image.open(BytesIO(image_data)).convert("RGB")
+        images.append(image)
+
+    output_path = "./backend/images/lora_finetuning/lora_models"
+    lora_dir = lora_finetuning.train_lora(images, prompt, output_dir=output_path)
+
+    img_base64 = lora_finetuning.generate(f"A photo of {prompt} swimming in a pool", lora_dir)
+
+    return jsonify({
+        "generated_image": img_base64
+    })
 
 if __name__ == '__main__':
     # Lancement de l'application.
