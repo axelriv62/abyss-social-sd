@@ -6,8 +6,9 @@ from PIL import Image
 import tempfile
 import os
 
-from src.backend.images.text2img import sd_cpu_txt2img_lora
 from user_consts import STYLES
+from src.backend.ranking.rank_images import rank_images
+from backend.images.text2img import sd_cpu_txt2img_lora
 from backend.prompt.prompt_engineering import enhance_prompt
 from backend.images import sd_cpu_text2img_interpol, sd_cpu_img2img, sd_cpu_inpainting
 from backend.images.text2img import sd_cpu_txt2img
@@ -331,6 +332,40 @@ def generate_lora_finetuning():
     return jsonify({
         "generated_image": img_base64
     })
+
+
+@app.route('/rank/ranking_images', methods=['POST'])
+def rank_images_endpoint():
+    """
+    Classe les images du répertoire fourni et retourne les top N
+    en base64, triées du meilleur score au moins bon.
+    """
+    try:
+        data = request.get_json()
+        # Chemin absolu vers in/images depuis la racine du projet
+        _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        default_dir = os.path.join(_ROOT, 'in', 'sample_images')
+        directory = data.get('directory', default_dir)
+        top_n = data.get('top_n', 50)
+
+        ranked = rank_images(directory=directory, top_n=top_n)
+
+        results = []
+        for score, path, img in ranked:
+            buffered = BytesIO()
+            img.save(buffered, format="PNG")
+            img_base64 = base64.b64encode(buffered.getvalue()).decode('utf-8')
+            results.append({
+                "score": round(score, 4),
+                "path": path,
+                "image": img_base64
+            })
+
+        return jsonify({"ranked_images": results})
+
+    except Exception as e:
+        return jsonify({"error": f"Erreur lors du classement : {str(e)}"}), 500
+
 
 
 if __name__ == '__main__':
