@@ -12,7 +12,7 @@ database = client["sae25"]
 collection = database["images"]
 
 
-def add_image(image: "Image.Image",
+def add_image(image_blob: Binary,
         prompts: List[Dict[str, str]],
         pipeline: str,
         model: str = None,
@@ -31,7 +31,7 @@ def add_image(image: "Image.Image",
     """
     Add an image document to the database matching the validator schema.
 
-    :param image: PIL Image object to be stored in the database
+    :param image_blob: Binary data of the image (required)
     :param prompts: List of dicts with 'type' and 'text' keys describing the prompts used for generation
     :param pipeline: Name of the pipeline used for generation (e.g., 'text2img', 'img2img', 'inpainting')
     :param model: (Optional) Name of the model used for generation
@@ -49,11 +49,6 @@ def add_image(image: "Image.Image",
 
     :return: The ID of the inserted document as a string
     """
-
-    # Convert PIL Image to PNG bytes
-    buffered = BytesIO()
-    image.save(buffered, format="PNG")
-    image_blob = Binary(buffered.getvalue())
 
     # Build generation dict, only include pipeline (required) and non-None values
     generation = {

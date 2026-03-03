@@ -196,13 +196,16 @@ def img2img():
         original_prompt = data.get('prompt')
         style = data.get('style')
 
-        # Check if the required data is present
+        # Check if the data is present and correct
         if not image_base64:
             return jsonify({"error": "No image provided"}), 400
 
         if not original_prompt:
             return jsonify({"error": "No prompt provided"}), 400
         enhanced_prompt = enhance_prompt(original_prompt)
+
+        if style and style not in STYLES:
+            style = None
 
         progress_state["value"] = 30  # 30% after data received
 
@@ -215,16 +218,9 @@ def img2img():
         # Generate image using the img2img pipeline
         result = sd_cpu_img2img.generate(init_image, enhanced_prompt, style)
 
-        progress_state["value"] = 80  # 80% after generation
-
-        # Convert result to base64
-        buffered = BytesIO()
-        result.save(buffered, format="PNG")
-        img_base64 = base64.b64encode(buffered.getvalue()).decode()
-
         progress_state["value"] = 100  # 100% complete
 
-        return jsonify({"generated_image": img_base64})
+        return jsonify({"generated_image": result})
 
     except Exception as e:
         progress_state["value"] = 0
@@ -253,16 +249,16 @@ def inpainting():
         image_base64 = data.get('image_base64')
         mask_prompt = data.get('mask_prompt')
         mask_data = data.get('mask_data')
-        prompt = data.get('prompt', '')
-        prompt = enhance_prompt(prompt)
+        original_prompt = data.get('prompt')
         style = data.get('style')
 
+        # Check if the required data is present
         if not image_base64:
-            return jsonify({"error": "Image is required"}), 400
+            return jsonify({"error": "No image provided"}), 400
 
-        # Append style to prompt
-        if style and style in STYLES:
-            prompt = f"{prompt}, {STYLES[style]}"
+        if not original_prompt:
+            return jsonify({"error": "No prompt provided"}), 400
+        enhanced_prompt = enhance_prompt(original_prompt)
 
         progress_state["value"] = 30  # 30% after data received
 
@@ -277,36 +273,16 @@ def inpainting():
             # Decode mask image from drawing
             mask_image_data = base64.b64decode(mask_data)
             mask_image = Image.open(BytesIO(mask_image_data))
-            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_image, prompt)
+            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_image, enhanced_prompt, style)
         elif mask_prompt:
             # Use text prompt for mask generation
-            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_prompt, prompt)
+            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_prompt, enhanced_prompt, style)
         else:
-            return jsonify({"error": "Either mask_prompt or mask_data is required"}), 400
-
-        progress_state["value"] = 80  # 80% after generation
-
-        metadata = {
-            "pipeline": "inpainting",
-            "prompt": prompt,
-            "style": style,
-        }
-        if mask_prompt: metadata["mask_prompt"] = mask_prompt
-        result = tag_image(result, metadata)
-
-        # Convert result to base64
-        buffered = BytesIO()
-        result.save(buffered, format="PNG")
-        img_base64 = base64.b64encode(buffered.getvalue()).decode()
-
-        # Convert mask to base64
-        mask_buffered = BytesIO()
-        mask_image.save(mask_buffered, format="PNG")
-        mask_base64 = base64.b64encode(mask_buffered.getvalue()).decode()
+            return jsonify({"error": "No mask_prompt or mask_data provided"}), 400
 
         progress_state["value"] = 100  # 100% complete
 
-        return jsonify({"generated_image": img_base64, "mask_image": mask_base64})
+        return jsonify({"generated_image": result, "mask_image": mask_image})
 
     except Exception as e:
         progress_state["value"] = 0
