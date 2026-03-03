@@ -1,4 +1,5 @@
 from pymongo import MongoClient, ASCENDING, DESCENDING
+
 client = MongoClient("mongodb://localhost:27017/")
 db = client["sae25"]
 
@@ -8,63 +9,79 @@ if "images" in db.list_collection_names():
 validator = {
     "$jsonSchema": {
         "bsonType": "object",
-        "required": ["imageData", "promptData", "generation", "embedding", "analysis", "createdAt"],
+        "required": ["image", "prompt", "generation", "embedding", "analysis", "generated_at"],
         "properties": {
-            "imageData": {
+            "image": {
                 "bsonType": "object",
-                "required": ["blob", "format", "width", "height"],
+                "required": ["blob"],
                 "properties": {
                     "blob": {"bsonType": "binData"},
-                    "format": {"bsonType": "string"},
-                    "width": {"bsonType": "int"},
-                    "height": {"bsonType": "int"}
                 }
             },
-            "promptData": {
+            "prompt": {
                 "bsonType": "object",
                 "required": ["prompts"],
                 "properties": {
-                    "prompts": {
-                        "bsonType": "array",
-                        "items": {
-                            "bsonType": "object",
-                            "required": ["type", "text"],
-                            "properties": {
-                                "type": {"bsonType": "string"},
-                                "text": {"bsonType": "string"}
-                            }
-                        }
-                    }
+                     "prompts": {
+                         "bsonType": "array",
+                         "items": {
+                             "bsonType": "object",
+                             "required": ["type", "text"],
+                             "properties": {
+                                 "type": {"bsonType": "string"},
+                                 "text": {"bsonType": "string"}
+                             }
+                         }
+                     }
                 }
             },
             "generation": {
                 "bsonType": "object",
-                "required": ["model", "steps", "guidanceScale", "seed"],
+                "required": ["pipeline"],
                 "properties": {
-                    "model": {"bsonType": "string"},
-                    "steps": {"bsonType": "int"},
-                    "guidanceScale": {"bsonType": "double"},
-                    "seed": {"bsonType": "int"},
-                    "sampler": {"bsonType": "string"},
                     "pipeline": {"bsonType": "string"},
-                    "loraUsed": {"bsonType": ["string", "null"]},
-                    "generationTime": {"bsonType": "double"}
+                    "model": {"bsonType": "string"},
+                    "num_inference_steps": {"bsonType": "int"},
+                    "guidance_scale": {"bsonType": "double"},
+                    "strength": {"bsonType": "double"},
+                    "seed": {"bsonType": "int"},
+                    # used for txt2img with interpolation
+                    "num_frames": {"bsonType": "int"},
+                    "fps": {"bsonType": "int"},
+                    # used for txt2img with lora
+                    "lora": {
+                        "bsonType": "object",
+                        "required": ["name", "strength"],
+                        "properties": {
+                            "name": {"bsonType": "string"},
+                            "strength": {"bsonType": "double"}
+                        }
+                    },
+                    # used for inpainting
+                    "mask": {
+                        "bsonType": "object",
+                        "required": ["mask_type", "mask_image"],
+                        "properties": {
+                            "mask_type": {"bsonType": "string"},
+                            "mask_prompt": {"bsonType": "string"},
+                            "mask_image": {"bsonType": "binData"},
+                        }
+                    }
                 }
             },
             "embedding": {
                 "bsonType": "array",
-                "items": {"bsonType": "double"}
+                "items": {"bsonType": "double"} # todo: issue #8
             },
             "analysis": {
                 "bsonType": "object",
                 "properties": {
-                    "aestheticScore": {"bsonType": "double"},
+                    "score": {"bsonType": "double"},
                     "ranking": {"bsonType": "int"},
                     "cluster": {"bsonType": "int"}
                 }
             },
-            "watermark": {"bsonType": "bool"},
-            "createdAt": {"bsonType": "date"}
+            "generated_at": {"bsonType": "date"}
         }
     }
 }

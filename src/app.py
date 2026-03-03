@@ -193,16 +193,16 @@ def img2img():
         # Get the base64 image, prompt, and style from the request
         data = request.get_json()
         image_base64 = data.get('image_base64')
-        prompt = data.get('prompt', '')
-        prompt = enhance_prompt(prompt)
+        original_prompt = data.get('prompt')
         style = data.get('style')
 
+        # Check if the required data is present
         if not image_base64:
             return jsonify({"error": "No image provided"}), 400
 
-        # Append style description to prompt if style is provided
-        if style and style in STYLES:
-            prompt = f"{prompt}, {STYLES[style]}"
+        if not original_prompt:
+            return jsonify({"error": "No prompt provided"}), 400
+        enhanced_prompt = enhance_prompt(original_prompt)
 
         progress_state["value"] = 30  # 30% after data received
 
@@ -213,16 +213,9 @@ def img2img():
         progress_state["value"] = 50  # 50% after image loaded
 
         # Generate image using the img2img pipeline
-        result = sd_cpu_img2img.generate(init_image, prompt)
+        result = sd_cpu_img2img.generate(init_image, enhanced_prompt, style)
 
         progress_state["value"] = 80  # 80% after generation
-
-        metadata = {
-            "pipeline": "img2img",
-            "prompt": prompt,
-            "style": style,
-        }
-        result = tag_image(result, metadata)
 
         # Convert result to base64
         buffered = BytesIO()
@@ -359,6 +352,6 @@ def generate_lora_finetuning():
         "generated_image": img_base64
     })
 
+
 if __name__ == '__main__':
-    # Lancement de l'application.
     app.run(debug=True, port=5005)
