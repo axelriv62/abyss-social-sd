@@ -35,3 +35,5 @@ flask-cors
 pymongo
 torchvision
 pymongo
+tqdm
+clip
