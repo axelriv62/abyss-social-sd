@@ -1,10 +1,11 @@
 import os
 
 # Source directory of the project
-PROJECT_PATH = "C:\\Users\\bkael\\PycharmProjects\\stable-diffusion"
+PROJECT_PATH = os.environ["PYTHONPATH"]
 
 # Input directory for LoRA weights and other resources
 IN_FOLDER = os.path.join(PROJECT_PATH, "in")
+WATERMARK_PATH = os.path.join(IN_FOLDER, "watermark.png")
 
 # Style descriptions for different artistic styles, which can be used as prompts or references for image generation
 STYLES = {

@@ -6,11 +6,13 @@ from PIL import Image
 import tempfile
 import os
 
-from backend.images.text2img import sd_cpu_txt2img_lora
+from src.backend.images.text2img import sd_cpu_txt2img_lora
+from user_consts import STYLES
 from backend.prompt.prompt_engineering import enhance_prompt
-from src.user_consts import STYLES
-from src.backend.images import sd_cpu_text2img_interpol, sd_cpu_img2img, sd_cpu_inpainting
-from src.backend.images.text2img import sd_cpu_txt2img
+from backend.images import sd_cpu_text2img_interpol, sd_cpu_img2img, sd_cpu_inpainting
+from backend.images.text2img import sd_cpu_txt2img
+from backend.utils.tagger import tag_image
+
 app = Flask(__name__)
 CORS(app)
 
@@ -19,7 +21,7 @@ progress_state = {"value": 0}
 
 
 @app.route('/generate/text_to_image', methods=['POST'])
-def text2img():
+def txt2img():
     """
     Endpoint to generate an image based on a text prompt and an optional style.
     """
@@ -31,13 +33,20 @@ def text2img():
     style = data.get('style', None)
     model = data.get('model', 'instaflow')
 
-
     progress_state["value"] = 50
 
     if model == 'perflow':
         image = sd_cpu_txt2img.generate_perflow(prompt, style)
     else:
         image = sd_cpu_txt2img.generate_instaflow(prompt, style)
+
+    metadata = {
+        "pipeline": "text2img",
+        "prompt": prompt,
+        "style": style,
+        "model": model
+    }
+    image = tag_image(image, metadata)
 
     buffered = BytesIO()
     image.save(buffered, format="PNG")
@@ -97,6 +106,13 @@ def txt2img_lora():
 
         progress_state["value"] = 80
 
+        metadata = {
+            "pipeline": "text2img-lora",
+            "prompt": prompt,
+            "style": style,
+        }
+        result = tag_image(result, metadata)
+
         buffered = BytesIO()
         result.save(buffered, format="PNG")
         img_base64 = base64.b64encode(buffered.getvalue()).decode()
@@ -141,10 +157,10 @@ def txt2img_interpolation():
         video_data_uri = sd_cpu_text2img_interpol.generate_video(
             prompt=prompt,
             interpolation_option=interpolation_option,
-            num_frames=12,
+            num_frames=3,
             num_inference_steps=4,
             guidance_scale=1.0,
-            fps=8
+            fps=2
         )
 
         progress_state["value"] = 100
@@ -198,6 +214,13 @@ def img2img():
         result = sd_cpu_img2img.generate(init_image, prompt)
 
         progress_state["value"] = 80  # 80% after generation
+
+        metadata = {
+            "pipeline": "img2img",
+            "prompt": prompt,
+            "style": style,
+        }
+        result = tag_image(result, metadata)
 
         # Convert result to base64
         buffered = BytesIO()
@@ -268,6 +291,14 @@ def inpainting():
 
         progress_state["value"] = 80  # 80% after generation
 
+        metadata = {
+            "pipeline": "inpainting",
+            "prompt": prompt,
+            "style": style,
+        }
+        if mask_prompt: metadata["mask_prompt"] = mask_prompt
+        result = tag_image(result, metadata)
+
         # Convert result to base64
         buffered = BytesIO()
         result.save(buffered, format="PNG")
@@ -295,6 +326,7 @@ def get_progress():
     """
     global progress_state
     return jsonify({"progress_value": progress_state["value"]})
+
 
 if __name__ == '__main__':
     # Lancement de l'application.
