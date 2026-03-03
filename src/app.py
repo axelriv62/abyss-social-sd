@@ -6,8 +6,8 @@ from PIL import Image
 
 from backend.images.text2img import sd_cpu_txt2img_lora
 from src.user_consts import STYLES
-from src.backend.images import sd_cpu_img2img, sd_cpu_inpainting
-from src.backend.images import sd_cpu_text2img_interpol
+from src.backend.images import sd_cpu_text2img_interpol, sd_cpu_img2img, sd_cpu_inpainting
+from src.backend.images.text2img import sd_cpu_txt2img
 
 app = Flask(__name__)
 CORS(app)
@@ -260,5 +260,34 @@ def get_progress():
     return jsonify({"progress_value": progress_state["value"]})
 
 
+@app.route('/generate/text_to_image', methods=['POST'])
+def text2img():
+    """
+    Endpoint to generate an image based on a text prompt and an optional style.
+    """
+    global progress_state
+
+    data = request.get_json()
+    prompt = data.get('prompt', '')
+    style = data.get('style', None)
+    model = data.get('model', 'instaflow')
+
+
+    progress_state["value"] = 50
+
+    if model == 'perflow':
+        image = sd_cpu_txt2img.generate_perflow(prompt, style)
+    else:
+        image = sd_cpu_txt2img.generate_instaflow(prompt, style)
+
+    buffered = BytesIO()
+    image.save(buffered, format="PNG")
+    image_base64 = base64.b64encode(buffered.getvalue()).decode('utf-8')
+
+    progress_state["value"] = 100
+
+    return jsonify({"generated_image": image_base64})
+
 if __name__ == '__main__':
+    # Lancement de l'application.
     app.run(debug=True, port=5005)

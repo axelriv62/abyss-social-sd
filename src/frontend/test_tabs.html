@@ -146,6 +146,14 @@ button:disabled,button[disabled]{
                         <input type="text" id="prompt_txt2img" name="prompt" class="w-full p-2 border border-gray-300 rounded" placeholder="Describe what you want to generate">
                     </div>
 
+                    <div>
+                        <label for="model_txt2img" class="block text-gray-700">Model:</label>
+                        <select id="model_txt2img" name="model" class="w-full p-2 border border-gray-300 rounded">
+                            <option value="instaflow">InstaFlow</option>
+                            <option value="perflow">PerFlow</option>
+                        </select>
+                    </div>
+
                     <!-- Style Selection Dropdown -->
                     <div>
                         <label for="style" class="block text-gray-700">Style (optional):</label>
@@ -557,6 +565,7 @@ button:disabled,button[disabled]{
 
         const prompt = document.getElementById('prompt_txt2img').value;
         const style = document.getElementById('style_txt2img').value;
+        const model = document.getElementById('model_txt2img').value;
 
 
 
@@ -567,7 +576,8 @@ button:disabled,button[disabled]{
             },
             body: JSON.stringify({
                 prompt: prompt,
-                style: style
+                style: style,
+                model: model
             })
         });
         const data = await response.json();
