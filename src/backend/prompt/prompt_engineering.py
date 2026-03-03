@@ -1,0 +1,47 @@
+from transformers import AutoTokenizer, AutoModelForCausalLM
+import torch
+
+MAX_PROMPT_LENGTH = 350
+
+# Chargement unique au démarrage (évite de recharger à chaque appel)
+_tokenizer = None
+_model = None
+
+def _load_model():
+    global _tokenizer, _model
+    if _tokenizer is None or _model is None:
+        _tokenizer = AutoTokenizer.from_pretrained("microsoft/Promptist")
+        _model = AutoModelForCausalLM.from_pretrained("microsoft/Promptist")
+        _model.eval()
+
+
+def enhance_prompt(prompt: str) -> str:
+    """
+    Améliore un prompt en utilisant microsoft/Promptist.
+    La taille maximale du prompt est de 350 caractères.
+
+    :param prompt: Le prompt initial
+    :return: Le prompt amélioré par l'IA
+    """
+    _load_model()
+
+    input_ids = _tokenizer(
+        prompt.strip(),
+        return_tensors="pt"
+    ).input_ids
+
+    with torch.no_grad():
+        output = _model.generate(
+            input_ids,
+            max_new_tokens=75,
+            num_beams=8,
+            no_repeat_ngram_size=3,
+            early_stopping=True
+        )
+
+    enhanced = _tokenizer.decode(output[0], skip_special_tokens=True).strip()
+
+    if len(enhanced) > MAX_PROMPT_LENGTH:
+        enhanced = enhanced[:MAX_PROMPT_LENGTH].rsplit(' ', 1)[0]
+
+    return enhanced
