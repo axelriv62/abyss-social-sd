@@ -6,6 +6,7 @@ import numpy as np
 from moviepy.editor import ImageSequenceClip
 
 from fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
+from src.backend.utils.tagger import tag_image
 
 
 def _images_to_data_uri_mp4(frames_rgb, fps=8):
@@ -64,6 +65,12 @@ def generate_video(prompt, interpolation_option="1prompt", num_frames=12,
                 num_inference_steps=num_inference_steps,
                 guidance_scale=guidance_scale
             ).images[0]
+
+        metadata = {
+            "pipeline": "text2img-interpolation",
+            "prompt": prompt,
+        }
+        out = tag_image(out, metadata)
 
         frames.append(np.array(out.convert("RGB"), dtype=np.uint8))
 
