@@ -8,6 +8,7 @@ from PIL import Image
 from user_consts import STYLES
 from backend.utils import mongo
 from backend.utils.tagger import tag_image
+from backend.utils.progressbar import make_callback
 
 
 def generate(init_image: "Image.Image", prompt: str, originalprompt : str, style: str = None, num_inference_steps: int = 4,
@@ -34,6 +35,8 @@ def generate(init_image: "Image.Image", prompt: str, originalprompt : str, style
     input_prompt = prompt
     if style: prompt = f"{prompt}, style: {STYLES[style]}"
 
+    callback = make_callback(num_inference_steps)
+
     # Generate the image using the img2img pipeline
     result = img_to_img_pipeline(
         image=init_image,
@@ -41,6 +44,7 @@ def generate(init_image: "Image.Image", prompt: str, originalprompt : str, style
         inference_steps=num_inference_steps,
         guidance_scale=guidance_scale,
         strength=strength,
+        callback_on_step_end=callback
     ).images[0]
 
     # Tag the generated image with watermark and metadata

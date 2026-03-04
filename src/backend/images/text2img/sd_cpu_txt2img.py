@@ -10,6 +10,7 @@ from io import BytesIO
 from user_consts import STYLES
 from backend.utils import mongo
 from backend.utils.tagger import tag_image
+from backend.utils.progressbar import make_callback
 
 INSTAFLOW_MODEL = "XCLIU/instaflow_0_9B_from_sd_1_5"
 PERFLOW_MODEL = "hansyan/perflow-sd15-dreamshaper"
@@ -80,6 +81,8 @@ def generate_perflow(prompt: str, originalprompt : str, style: str = None):
     num_inference_steps = 8
     guidance_scale = 7.5
 
+    callback = make_callback(num_inference_steps)
+
     samples = pipe(
         prompt=[prompt],
         height=512,
@@ -88,6 +91,7 @@ def generate_perflow(prompt: str, originalprompt : str, style: str = None):
         guidance_scale=guidance_scale,
         generator=generator,
         output_type='pt',
+        callback_on_step_end=callback
     ).images
 
     to_pil = transforms.ToPILImage()

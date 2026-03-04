@@ -14,6 +14,7 @@ from fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
 from backend.utils.tagger import add_watermark, add_metadata
 from backend.utils import mongo
 from user_consts import STYLES
+from backend.utils.progressbar import make_video_callback
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
