@@ -1,17 +1,24 @@
+import base64
 import os
-from tqdm import tqdm
+from io import BytesIO
+from typing import Any
 from PIL import Image
 from torch.nn import functional as F
 from torchvision import transforms
 from torchvision.transforms import functional as TF
 import torch
-import clip
+import open_clip
 from src.backend.ranking.simulacra_fit_linear_model import AestheticMeanPredictionLinearModel
+from src.backend.utils import mongo
 
 device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
 
-clip_model_name = 'ViT-B/16'
-clip_model = clip.load(clip_model_name, jit=False, device=device)[0]
+clip_model_name = 'ViT-B-16'
+clip_model, preprocess, tokenizer = open_clip.create_model_and_transforms(
+    clip_model_name,
+    pretrained='openai',
+    device=device
+)
 clip_model.eval().requires_grad_(False)
 
 normalize = transforms.Normalize(
@@ -29,33 +36,26 @@ model.load_state_dict(
 model = model.to(device)
 
 
-def get_filepaths(parentpath, filepaths):
-    paths = []
-    for path in filepaths:
-        try:
-            new_parent = os.path.join(parentpath, path)
-            paths += get_filepaths(new_parent, os.listdir(new_parent))
-        except NotADirectoryError:
-            paths.append(os.path.join(parentpath, path))
-    return paths
-
-
-def rank_images(directory: str, top_n: int = 50) -> list[tuple[float, str, Image.Image]]:
+def rank_images(top_n: int = 50) -> list[dict[str, Any]]:
     """
-    Classe les images d'un répertoire par score esthétique.
+    Rank the images in the MongoDB collection based on their aesthetic scores.
 
-    :param directory: Chemin du répertoire contenant les images.
-    :param top_n: Nombre d'images à retourner.
-    :return: Liste de tuples (score, path, image_PIL) triée du meilleur au moins bon.
+    The function retrieves all images from MongoDB, computes their scores, updates the database with
+    the scores and rankings, and returns the top_n images sorted by ranking.
+
+    :param top_n: The number of top-ranked images to return (default is 50)
+    :return: A list of image documents from MongoDB containing the image data and its computed score and ranking.
     """
-    filepaths = get_filepaths(directory, os.listdir(directory))
-    scores = []
+    list_images = mongo.get_all_images()
 
-    for path in tqdm(filepaths):
-        if path[-4:] not in (".png", ".jpg"):
-            continue
+    for image in list_images:
+        # Get the image blob (already base64 string from mongo.get_all_images())
+        img_blob_base64 = image['image']['blob']
+        # Decode base64 string to bytes
+        img_blob_bytes = base64.b64decode(img_blob_base64)
+        img = Image.open(BytesIO(img_blob_bytes)).convert('RGB')
 
-        img = Image.open(path).convert('RGB')
+        # Preprocess the image for CLIP and compute the aesthetic score using the linear model
         img_tensor = TF.resize(img, 224, transforms.InterpolationMode.LANCZOS)
         img_tensor = TF.center_crop(img_tensor, (224, 224))
         img_tensor = TF.to_tensor(img_tensor).to(device)
@@ -67,12 +67,16 @@ def rank_images(directory: str, top_n: int = 50) -> list[tuple[float, str, Image
         )
         score = model(clip_image_embed).item()
 
-        if len(scores) < top_n:
-            scores.append((score, path, img))
-            scores.sort(key=lambda x: x[0])
-        elif scores[0][0] < score:
-            scores.append((score, path, img))
-            scores.sort(key=lambda x: x[0])
-            scores = scores[1:]
+        # Update the image document in MongoDB with the computed score
+        mongo.update_image_analysis(image_id=image["_id"], score=score)
 
-    return list(reversed(scores))
+    # After updating all scores, we need to retrieve the images again to compute their rankings based on the scores
+    all_images = mongo.get_all_images()
+    sorted_images = sorted(all_images, key=lambda x: x.get("analysis", {}).get("score", 0), reverse=True)
+    for rank, image in enumerate(sorted_images, start=1):
+        mongo.update_image_analysis(image_id=image["_id"], ranking=rank)
+
+    # Return the top_n images sorted by ranking order in the MongoDB collection
+    ranked_images = mongo.get_all_images(by_rank=True, rank=top_n)
+    return ranked_images
+

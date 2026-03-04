@@ -336,37 +336,22 @@ def generate_lora_finetuning():
 
 
 @app.route('/rank/ranking_images', methods=['POST'])
-def rank_images_endpoint():
+def get_ranking_images():
     """
-    Classe les images du répertoire fourni et retourne les top N
-    en base64, triées du meilleur score au moins bon.
+    Endpoint to rank images based on their metadata and a given criterion.
+    The client can specify the number of top-ranked images to return.
+
+    :param top_n: The number of top-ranked images to return (optional, default is 50).
+    :return: JSON response containing the ranked list of images or an error message.
     """
     try:
         data = request.get_json()
-        # Chemin absolu vers in/images depuis la racine du projet
-        _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        default_dir = os.path.join(_ROOT, 'in', 'sample_images')
-        directory = data.get('directory', default_dir)
-        top_n = data.get('top_n', 50)
-
-        ranked = rank_images(directory=directory, top_n=top_n)
-
-        results = []
-        for score, path, img in ranked:
-            buffered = BytesIO()
-            img.save(buffered, format="PNG")
-            img_base64 = base64.b64encode(buffered.getvalue()).decode('utf-8')
-            results.append({
-                "score": round(score, 4),
-                "path": path,
-                "image": img_base64
-            })
-
-        return jsonify({"ranked_images": results})
+        top_n = data.get('top_n')
+        ranked_images = rank_images(top_n=top_n)
+        return jsonify({"ranked_images": ranked_images})
 
     except Exception as e:
-        return jsonify({"error": f"Erreur lors du classement : {str(e)}"}), 500
-
+        return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
 
 
 if __name__ == '__main__':

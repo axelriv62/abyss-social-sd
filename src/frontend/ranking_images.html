@@ -84,7 +84,7 @@
 
         #gallery {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
             gap: 1.2rem;
         }
 
@@ -260,11 +260,11 @@
 
         function updateLightbox() {
             const item = rankedImages[currentIndex];
-            const filename = item.path.split(/[\\/]/).pop();
-            document.getElementById('lightbox-img').src = `data:image/png;base64,${item.image}`;
+            const filename = item.generated_at || item._id;
+            document.getElementById('lightbox-img').src = `data:image/png;base64,${item.image.blob}`;
             document.getElementById('lightbox-img').alt = filename;
             document.getElementById('lightbox-info').textContent =
-                `#${currentIndex + 1} — ${filename} — Score : ${item.score}`;
+                `#${currentIndex + 1} — ${filename} — Score : ${item.analysis?.score || 'N/A'}`;
             document.getElementById('prevBtn').disabled = currentIndex === 0;
             document.getElementById('nextBtn').disabled = currentIndex === rankedImages.length - 1;
         }
@@ -314,14 +314,12 @@
                     const card = document.createElement('div');
                     card.className = 'card';
 
-                    const filename = item.path.split(/[\\/]/).pop();
-
                     card.innerHTML = `
                         <span class="rank-badge">#${index + 1}</span>
-                        <img src="data:image/png;base64,${item.image}" alt="${filename}" loading="lazy">
+                        <img src="data:image/png;base64,${item.image.blob}" alt="${item.generated_at}" loading="lazy">
                         <div class="card-info">
-                            <div class="score">Score : ${item.score}</div>
-                            <div class="filename" title="${item.path}">${filename}</div>
+                            <div class="score">Score: ${item.analysis.score}</div>
+                            <div class="filename">Date: ${new Date(item.generated_at).toLocaleString('fr-FR', { hour12: false })}</div>
                         </div>
                     `;
                     card.querySelector('img').addEventListener('click', () => openLightbox(index));

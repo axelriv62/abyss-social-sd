@@ -1,7 +1,5 @@
 import base64
-from io import BytesIO
-from PIL import Image
-from bson import Binary
+from bson import Binary, ObjectId
 from pymongo import MongoClient
 from typing import List, Dict, Any
 from datetime import datetime
@@ -116,15 +114,22 @@ def add_image(image_blob: Binary,
     return str(result.inserted_id)
 
 
-def get_all_images() -> List[Dict[str, Any]]:
+def get_all_images(by_rank: bool = False, rank: int = None) -> List[Dict[str, Any]]:
     """
-    Retrieve all images from the database, sorted by generation date (newest first).
+    Retrieve all images from the database, optionally filtered by ranking.
 
+    :param by_rank: If True, filter images by ranking range (1 to rank value)
+    :param rank: Maximum ranking value to retrieve (only used if by_rank is True)
     :return: List of image documents with blob converted to base64 for API responses
     """
 
-    # Retrieve all documents from the collection, sorted by generated_at in descending order
-    images = list(collection.find().sort("generated_at", -1))
+    # Build query filter
+    query_filter = {}
+    if by_rank and rank is not None:
+        query_filter["analysis.ranking"] = {"$lte": rank, "$gte": 1}
+
+    # Retrieve documents from the collection, sorted by generated_at in descending order
+    images = list(collection.find(query_filter).sort("generated_at", -1))
 
     for image in images:
         image["_id"] = str(image["_id"])
@@ -134,6 +139,36 @@ def get_all_images() -> List[Dict[str, Any]]:
             image["image"]["blob"] = base64.b64encode(image["image"]["blob"]).decode()
 
     return images
+
+
+def update_image_analysis(image_id: str, score: float = None, ranking: int = None, cluster: int = None) -> bool:
+    """
+    Update the analysis fields of an image document.
+
+    :param image_id: The ID of the image document to update
+    :param score: Aesthetic score to update (optional)
+    :param ranking: Ranking to update (optional)
+    :param cluster: Cluster assignment to update (optional)
+
+    :return: True if the update was successful, False otherwise
+    """
+
+    update_fields = {}
+    if score is not None:
+        update_fields["analysis.score"] = score
+    if ranking is not None:
+        update_fields["analysis.ranking"] = ranking
+    if cluster is not None:
+        update_fields["analysis.cluster"] = cluster
+
+    if not update_fields:
+        return False  # No fields to update
+
+    result = collection.update_one(
+        {"_id": ObjectId(image_id)},
+        {"$set": update_fields}
+    )
+    return result.modified_count > 0
 
 
 # image_test = Image.open(os.path.join(consts.IN_FOLDER, 'test.png'))
