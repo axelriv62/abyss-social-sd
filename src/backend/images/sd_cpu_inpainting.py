@@ -11,6 +11,7 @@ import torch
 from src.user_consts import STYLES
 from src.backend.utils import mongo
 from src.backend.utils.tagger import tag_image
+from backend.utils.progressbar import make_callback
 
 
 MODEL_NAME = "CIDAS/clipseg-rd64-refined"
@@ -61,6 +62,8 @@ def generate(init_image: "Image.Image", mask, prompt: str, originalprompt : str,
     if style:
         prompt = f"{prompt}, style: {STYLES[style]}"
 
+    callback = make_callback(num_inference_steps)
+
     # Generate the inpainted image using the inpainting pipeline
     result = inpainting_pipeline(
         image=init_image,
@@ -68,6 +71,7 @@ def generate(init_image: "Image.Image", mask, prompt: str, originalprompt : str,
         prompt=prompt,
         num_inference_steps=num_inference_steps,
         guidance_scale=guidance_scale,
+        callback_on_step_end=callback
     ).images[0]
 
     # Tag the generated image with watermark and metadata

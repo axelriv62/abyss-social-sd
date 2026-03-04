@@ -11,6 +11,7 @@ from fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
 from src.backend.utils import mongo
 from src.backend.utils.tagger import tag_image
 from src.user_consts import STYLES
+from backend.utils.progressbar import make_video_callback
 
 
 def _images_to_data_uri_mp4(metadata, frames_rgb, fps=8) -> str:
@@ -63,12 +64,15 @@ def generate_video(prompt, originalprompt, interpolation_option="1prompt", style
     for i in range(num_frames):
         alpha = i / (num_frames - 1) if num_frames > 1 else 0.0
 
+        callback = make_video_callback(i, num_frames, num_inference_steps)
+
         if interpolation_option == "posneg":
             out = pipe(
                 prompt=prompt_a,
                 negative_prompt=negative_prompt,
                 num_inference_steps=num_inference_steps,
-                guidance_scale=guidance_scale
+                guidance_scale=guidance_scale,
+                callback_on_step_end=callback
             ).images[0]
 
         elif interpolation_option == "2prompts":
@@ -76,7 +80,8 @@ def generate_video(prompt, originalprompt, interpolation_option="1prompt", style
             out = pipe(
                 prompt=use_prompt,
                 num_inference_steps=num_inference_steps,
-                guidance_scale=guidance_scale
+                guidance_scale=guidance_scale,
+                callback_on_step_end=callback
             ).images[0]
 
         else:
@@ -85,7 +90,8 @@ def generate_video(prompt, originalprompt, interpolation_option="1prompt", style
             out = pipe(
                 prompt=prompt_a,
                 num_inference_steps=num_inference_steps,
-                guidance_scale=guidance_scale
+                guidance_scale=guidance_scale,
+                callback_on_step_end=callback
             ).images[0]
 
         # Tag the generated image with watermark and metadata
