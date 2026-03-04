@@ -15,6 +15,7 @@ from backend.images import sd_cpu_text2img_interpol, sd_cpu_img2img, sd_cpu_inpa
 from backend.images.text2img import sd_cpu_txt2img
 from backend.utils.tagger import tag_image
 from backend.images.lora_finetuning import lora_finetuning
+from backend.utils.cache import get_cached_image
 
 
 app = Flask(__name__)
@@ -50,12 +51,18 @@ def txt2img():
             return jsonify({"error": "No prompt provided"}), 400
         enhanced_prompt = enhance_prompt(original_prompt)
 
+        # Get the cached image if it exists
+        cached = get_cached_image(original_prompt, style, model, "txt2img")
+        if cached:
+            progress_state["value"] = 100
+            return jsonify({"generated_image": cached, "from_cache": True})
+
         progress_state["value"] = 50
 
         if model == 'perflow':
-            image = sd_cpu_txt2img.generate_perflow(enhanced_prompt, style)
+            image = sd_cpu_txt2img.generate_perflow(enhanced_prompt, original_prompt, style)
         else:
-            image = sd_cpu_txt2img.generate_instaflow(enhanced_prompt, style)
+            image = sd_cpu_txt2img.generate_instaflow(enhanced_prompt, original_prompt, style)
 
         progress_state["value"] = 100
 
@@ -104,8 +111,15 @@ def txt2img_lora():
 
         progress_state["value"] = 30
 
+        # Get the cached image if it exists
+        cached = get_cached_image(original_prompt, style, "lcm", "txt2img-lora")
+        if cached:
+            progress_state["value"] = 100
+            return jsonify({"generated_image": cached, "from_cache": True})
+
         result = sd_cpu_txt2img_lora.generate(
             prompt=enhanced_prompt,
+            originalprompt=original_prompt,
             style=style,
             safetensor=tmp_path,
             lora_placeholder=lora_placeholder,
@@ -168,6 +182,7 @@ def txt2img_interpolation():
         video_data_uri = sd_cpu_text2img_interpol.generate_video(
             prompt_a=prompt_a,
             prompt_b=prompt_b,
+            originalprompt=raw_prompt,
             style=style,
             interpolation_option=interpolation_option,
             num_frames=2,
@@ -226,8 +241,14 @@ def img2img():
 
         progress_state["value"] = 50  # 50% after image loaded
 
+        # Get the cached image if it exists
+        cached = get_cached_image(original_prompt, style, "lcm", "img2img")
+        if cached:
+            progress_state["value"] = 100
+            return jsonify({"generated_image": cached, "from_cache": True})
+
         # Generate image using the img2img pipeline
-        result = sd_cpu_img2img.generate(init_image, enhanced_prompt, style)
+        result = sd_cpu_img2img.generate(init_image, enhanced_prompt, original_prompt, style)
 
         progress_state["value"] = 100  # 100% complete
 
@@ -279,15 +300,21 @@ def inpainting():
 
         progress_state["value"] = 50  # 50% after images loaded
 
+        # Get the cached image if it exists
+        cached = get_cached_image(original_prompt, style, "CIDAS/clipseg-rd64-refined", "inpainting")
+        if cached:
+            progress_state["value"] = 100
+            return jsonify({"generated_image": cached[0], "from_cache": True})
+
         # Handle two cases: mask prompt (text) or mask image (drawing)
         if mask_data:
             # Decode mask image from drawing
             mask_image_data = base64.b64decode(mask_data)
             mask_image = Image.open(BytesIO(mask_image_data))
-            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_image, enhanced_prompt, style)
+            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_image, enhanced_prompt, original_prompt, style)
         elif mask_prompt:
             # Use text prompt for mask generation
-            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_prompt, enhanced_prompt, style)
+            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_prompt, enhanced_prompt, original_prompt, style)
         else:
             return jsonify({"error": "No mask_prompt or mask_data provided"}), 400
 
