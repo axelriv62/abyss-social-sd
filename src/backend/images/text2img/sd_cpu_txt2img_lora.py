@@ -127,7 +127,7 @@ image.save("test_my_dog.png")"""
 # -------------------------------------------------------
 
 
-def generate(prompt: str, safetensor: str, style: str = None, lora_placeholder: str = None, weight: float = 1.0, steps: int = 4):
+def generate(prompt: str, originalprompt : str, safetensor: str, style: str = None, lora_placeholder: str = None, weight: float = 1.0, steps: int = 4):
     """Generate an image using the LCMTextToImage model with the specified LoRA weight and path."""
 
     # Intégrer le placeholder dans le prompt si fourni
@@ -169,7 +169,8 @@ def generate(prompt: str, safetensor: str, style: str = None, lora_placeholder: 
     result = tag_image(result, metadata)
 
     # Prepare prompts for MongoDB storage, including both the main prompt and the style if provided
-    prompts = [{"type": "main", "text": input_prompt}]
+    prompts = [{"type": "enhanced", "text": input_prompt}]
+    prompts.append({"type": "original", "text": originalprompt})
     if style: prompts.append({"type": "style", "text": STYLES[style]})
 
     # Convert PIL Image

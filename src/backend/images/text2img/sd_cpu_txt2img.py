@@ -14,7 +14,7 @@ from src.backend.utils.tagger import tag_image
 INSTAFLOW_MODEL = "XCLIU/instaflow_0_9B_from_sd_1_5"
 PERFLOW_MODEL = "hansyan/perflow-sd15-dreamshaper"
 
-def generate_instaflow(prompt: str, style: str = None):
+def generate_instaflow(prompt: str, originalprompt : str, style: str = None):
     """Generates an image based on the given prompt and style using the RectifiedFlowPipeline."""
     pipe = RectifiedFlowPipeline.from_pretrained(INSTAFLOW_MODEL, torch_dtype=torch.float32)
     pipe.to("cpu")
@@ -42,7 +42,8 @@ def generate_instaflow(prompt: str, style: str = None):
     result = tag_image(result, metadata)
 
     # Prepare prompts for MongoDB storage, including both the main prompt and the style if provided
-    prompts = [{"type": "main", "text": prompt}]
+    prompts = [{"type": "enhanced", "text": prompt}]
+    prompts.append({"type": "original", "text": originalprompt})
     if style: prompts.append({"type": "style", "text": STYLES[style]})
 
     # Convert PIL Image
@@ -64,7 +65,7 @@ def generate_instaflow(prompt: str, style: str = None):
     return result_base64
 
 
-def generate_perflow(prompt: str, style: str = None):
+def generate_perflow(prompt: str, originalprompt : str, style: str = None):
     """Generates an image based on the given prompt and style using the StableDiffusionPipeline with PeRFlowScheduler."""
 
     pipe = StableDiffusionPipeline.from_pretrained(PERFLOW_MODEL, torch_dtype=torch.float32)
@@ -105,7 +106,8 @@ def generate_perflow(prompt: str, style: str = None):
     result = tag_image(result, metadata)
 
     # Prepare prompts for MongoDB storage, including both the main prompt and the style if provided
-    prompts = [{"type": "main", "text": prompt}]
+    prompts = [{"type": "enhanced", "text": prompt}]
+    prompts.append({"type": "original", "text": originalprompt})
     if style: prompts.append({"type": "style", "text": STYLES[style]})
 
     # Convert PIL Image

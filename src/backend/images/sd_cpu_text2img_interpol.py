@@ -45,7 +45,7 @@ def _images_to_data_uri_mp4(metadata, frames_rgb, fps=8) -> str:
     return "data:video/mp4;base64," + b64
 
 
-def generate_video(prompt, interpolation_option="1prompt", style: str = None, num_frames=12,
+def generate_video(prompt, originalprompt, interpolation_option="1prompt", style: str = None, num_frames=12,
                    num_inference_steps=4, guidance_scale=1.0, fps=8):
 
     pipe = get_lcm_model_pipeline()
@@ -100,7 +100,8 @@ def generate_video(prompt, interpolation_option="1prompt", style: str = None, nu
         result = tag_image(out, metadata)
 
         # Prepare prompts for MongoDB storage, including both the main prompt and the style if provided
-        prompts = [{"type": "main", "text": input_prompt_a}]
+        prompts = [{"type": "enhanced", "text": input_prompt_a}]
+        prompts.append({"type": "original", "text": originalprompt})
         if style: prompts.append({"type": "style", "text": STYLES[style]})
 
         metadata["prompts"] = prompts

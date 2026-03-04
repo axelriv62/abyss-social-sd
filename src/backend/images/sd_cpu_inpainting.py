@@ -18,7 +18,7 @@ processor = CLIPSegProcessor.from_pretrained(MODEL_NAME)
 model = CLIPSegForImageSegmentation.from_pretrained(MODEL_NAME)
 
 
-def generate(init_image: "Image.Image", mask, prompt: str, style: str = None, num_inference_steps: int = 4, guidance_scale: float = 1.0) -> tuple[str, str]:
+def generate(init_image: "Image.Image", mask, prompt: str, originalprompt : str, style: str = None, num_inference_steps: int = 4, guidance_scale: float = 1.0) -> tuple[str, str]:
     """
     Generate an image based on the given prompt and initial image using an img2img pipeline.
     The generated image is tagged with watermark and metadata before being stored in MongoDB.
@@ -85,7 +85,8 @@ def generate(init_image: "Image.Image", mask, prompt: str, style: str = None, nu
     result = tag_image(result, metadata)
 
     # Prepare prompts for MongoDB storage, including both the main prompt and the style if provided
-    prompts = [{"type": "main", "text": input_prompt}]
+    prompts = [{"type": "enhanced", "text": input_prompt}]
+    prompts.append({"type": "original", "text": originalprompt})
     if style: prompts.append({"type": "style", "text": STYLES[style]})
 
     # Convert PIL Image
