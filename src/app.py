@@ -58,7 +58,7 @@ def txt2img():
 
         metadata = {
             "pipeline": "text2img",
-            "prompt": prompt,
+            "prompt": enhanced_prompt,
             "style": style,
             "model": model
         }
@@ -95,14 +95,17 @@ def txt2img_lora():
         progress_state["value"] = 10
 
         data = request.get_json()
-        prompt = data.get('prompt', '')
-        prompt = enhance_prompt(prompt)
+        original_prompt = data.get('prompt')
         safetensors_base64 = data.get('safetensors')
         lora_placeholder = data.get('lora_placeholder')
         style = data.get('style')
 
-        if not prompt or not safetensors_base64:
-            return jsonify({"error": "No prompt or safetensors provided"}), 400
+        if not original_prompt:
+            return jsonify({"error": "No prompt provided"}), 400
+        enhanced_prompt = enhance_prompt(original_prompt)
+
+        if style and style not in STYLES:
+            style = None
 
         # Décoder le base64 et créer un fichier temporaire
         safetensors_bytes = base64.b64decode(safetensors_base64)
@@ -110,35 +113,20 @@ def txt2img_lora():
             tmp.write(safetensors_bytes)
             tmp_path = tmp.name
 
-        if style and style in STYLES:
-            prompt = f"{prompt}, {STYLES[style]}"
-
         progress_state["value"] = 30
 
         result = sd_cpu_txt2img_lora.generate(
-            prompt=prompt,
+            prompt=enhanced_prompt,
+            style=style,
             safetensor=tmp_path,
             lora_placeholder=lora_placeholder,
-            weight=data.get('weight', 1.0),
-            steps=data.get('steps', 8)
+            weight=1.0,
+            steps=8
         )
-
-        progress_state["value"] = 80
-
-        metadata = {
-            "pipeline": "text2img-lora",
-            "prompt": prompt,
-            "style": style,
-        }
-        result = tag_image(result, metadata)
-
-        buffered = BytesIO()
-        result.save(buffered, format="PNG")
-        img_base64 = base64.b64encode(buffered.getvalue()).decode()
 
         progress_state["value"] = 100
 
-        return jsonify({"generated_image": img_base64})
+        return jsonify({"generated_image": result})
 
     except Exception as e:
         progress_state["value"] = 0

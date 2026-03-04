@@ -1,9 +1,15 @@
+import base64
+from io import BytesIO
+
+from bson import Binary
 from fastsdcpu.models.lcmdiffusion_setting  import (
     DiffusionTask,
     LCMDiffusionSetting,
     LCMLora,
 )
-import src.user_consts as consts
+
+from src.backend.utils import mongo
+from src.user_consts import STYLES
 from fastsdcpu.pipelines.lcm.text_to_image import LCMTextToImage
 import os
 
@@ -17,7 +23,7 @@ from fastsdcpu.lora import (
 from safetensors.torch import load_file
 import os
 
-
+from src.backend.utils.tagger import tag_image
 
 # -------------------------------------------------------
 # 1) Example with 3D rendering (STYLE)
@@ -121,13 +127,17 @@ image.save("test_my_dog.png")"""
 # -------------------------------------------------------
 
 
-def generate(prompt: str, safetensor: str, lora_placeholder: str = None, weight: float = 1.0, steps: int = 4):
+def generate(prompt: str, safetensor: str, style: str = None, lora_placeholder: str = None, weight: float = 1.0, steps: int = 4):
     """Generate an image using the LCMTextToImage model with the specified LoRA weight and path."""
 
     # Intégrer le placeholder dans le prompt si fourni
     if lora_placeholder:
         if lora_placeholder not in prompt:
             prompt = f"{lora_placeholder}, {prompt}"
+
+    # Store the original prompt for MongoDB storage before appending the style
+    input_prompt = prompt
+    if style: prompt = f"{prompt}, style: {STYLES[style]}"
 
     setting = LCMDiffusionSetting()
     setting.prompt = prompt
@@ -146,5 +156,35 @@ def generate(prompt: str, safetensor: str, lora_placeholder: str = None, weight:
     model.pipeline.load_lora_weights(lora_state_dict, adapter_name=adapter_name)
     model.pipeline.set_adapters(["lcm", adapter_name], adapter_weights=[1.0, weight])
 
-    result = model.generate(lcm_diffusion_setting=setting)
-    return result[0]
+    result = model.generate(lcm_diffusion_setting=setting)[0]
+
+    # Tag the generated image with watermark and metadata
+    metadata = {
+        "pipeline": "txt2img-lora",
+        "prompt": input_prompt,
+        "model": "lcm",
+        "num_inference_steps": steps,
+    }
+    if style: metadata["style"] = STYLES[style]
+    result = tag_image(result, metadata)
+
+    # Prepare prompts for MongoDB storage, including both the main prompt and the style if provided
+    prompts = [{"type": "main", "text": input_prompt}]
+    if style: prompts.append({"type": "style", "text": STYLES[style]})
+
+    # Convert PIL Image
+    buffered = BytesIO()
+    result.save(buffered, format="PNG")
+    result_blob = Binary(buffered.getvalue())  # to bytes for MongoDB storage
+    result_base64 = base64.b64encode(buffered.getvalue()).decode()  # to base64 for the frontend
+
+    # Store the generated image and its metadata in MongoDB
+    mongo.add_image(
+        image_blob=result_blob,
+        prompts=prompts,
+        pipeline="txt2img-lora",
+        model="lcm",
+        num_inference_steps=steps,
+    )
+
+    return result_base64
