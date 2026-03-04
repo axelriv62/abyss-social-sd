@@ -303,6 +303,7 @@ def get_progress():
     global progress_state
     return jsonify({"progress_value": progress_state["value"]})
 
+
 @app.route('/generate/lora_finetuning', methods=['POST'])
 def generate_lora_finetuning():
     """Endpoint to perform LoRA fine-tuning based on a text prompt and a set of input images."""

@@ -569,7 +569,7 @@ button:disabled,button[disabled]{
 
 
 
-        const response = await fetch('http://127.0.0.1:5005/generate/text_to_image', {
+        const response = await fetch('http://127.0.0.1:5005/generate/text_to_image_boosted', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -618,7 +618,7 @@ button:disabled,button[disabled]{
         reader.onload = async function(event) {
             const imageBase64 = event.target.result.split(',')[1]; // Base64 string without the prefix
 
-            const response = await fetch('http://127.0.0.1:5005/generate/image_to_image', {
+            const response = await fetch('http://127.0.0.1:5005/generate/image_to_image_boosted', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -806,7 +806,7 @@ button:disabled,button[disabled]{
             const safetensors = event.target.result.split(',')[1]; // Base64 string without the prefix
             console.log(safetensors)
 
-            const response = await fetch('http://127.0.0.1:5005/generate/text_to_image_lora', {
+            const response = await fetch('http://127.0.0.1:5005/generate/text_to_image_lora_boosted', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -855,7 +855,7 @@ button:disabled,button[disabled]{
         const interpolationOption = document.querySelector('input[name="interpolation_option"]:checked').value;
         console.log(interpolationOption)
 
-        const response = await fetch('http://127.0.0.1:5005/generate/text_to_image_interpolation', {
+        const response = await fetch('http://127.0.0.1:5005/generate/text_to_image_interpolation_boosted', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -911,7 +911,7 @@ button:disabled,button[disabled]{
         const style = document.getElementById('style_animatelcm').value;
 
 
-        const response = await fetch('http://127.0.0.1:5005/generate/text_to_animation', {
+        const response = await fetch('http://127.0.0.1:5005/generate/text_to_animation_boosted', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
