@@ -143,26 +143,33 @@ def txt2img_interpolation():
         progress_state["value"] = 10
 
         data = request.get_json()
-        prompt = data.get('prompt', '')
-        prompt = enhance_prompt(prompt)
+        raw_prompt = data.get('prompt', '')
         style = data.get('style')
-        interpolation_option = data.get('interpolation_option', '1prompt')
+        interpolation_option = data.get('interpolation_option', 'single_prompt')
 
-        if not prompt:
+        if not raw_prompt:
             return jsonify({"error": "Prompt is required"}), 400
 
-        if style and style in STYLES:
-            prompt = f"{prompt}, {STYLES[style]}"
+        # Séparer les deux parties avant tout enrichissement
+        parts = [p.strip() for p in raw_prompt.split('||')]
+        prompt_a = enhance_prompt(parts[0]) if parts[0] else ''
+        prompt_b = enhance_prompt(parts[1]) if len(parts) > 1 and parts[1] else ''
+
+        # Appliquer le style uniquement sur le prompt principal
+        style_suffix = f", {STYLES[style]}" if style and style in STYLES else ''
+        if prompt_a:
+            prompt_a += style_suffix
 
         progress_state["value"] = 40
 
         video_data_uri = sd_cpu_text2img_interpol.generate_video(
-            prompt=prompt,
+            prompt_a=prompt_a,
+            prompt_b=prompt_b,
             interpolation_option=interpolation_option,
-            num_frames=3,
+            num_frames=10,
             num_inference_steps=4,
             guidance_scale=1.0,
-            fps=2
+            fps=6
         )
 
         progress_state["value"] = 100
