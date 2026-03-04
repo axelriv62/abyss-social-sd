@@ -5,6 +5,8 @@ from bson import Binary
 from pymongo import MongoClient
 from typing import List, Dict, Any
 from datetime import datetime
+from backend.analysis.compute_embeddings import compute_embedding_from_blob
+from backend.analysis.clustering import compute_clusters
 
 
 client = MongoClient("mongodb://localhost:27017/")
@@ -80,6 +82,9 @@ def add_image(image_blob: Binary,
     if cluster is not None:
         analysis["cluster"] = cluster
 
+    #Auto-compute embedding if not provided
+    computed_embedding = compute_embedding_from_blob(image_blob)
+
     # Construct the document to be inserted
     document = {
         "image": {
@@ -89,7 +94,7 @@ def add_image(image_blob: Binary,
             "prompts": prompts
         },
         "generation": generation,
-        "embedding": embedding if embedding is not None else [],
+        "embedding": computed_embedding,
         "analysis": analysis,
         "generated_at": datetime.now()
     }
@@ -97,6 +102,17 @@ def add_image(image_blob: Binary,
     # Insert the document into the collection and return the inserted ID
 
     result = collection.insert_one(document)
+    # Recalcul clustering
+    docs = list(collection.find({"embedding": {"$exists": True}}))
+
+    labels = compute_clusters(docs, n_clusters=3)
+
+    if labels is not None:
+        for doc, label in zip(docs, labels):
+            collection.update_one(
+                {"_id": doc["_id"]},
+                {"$set": {"analysis.cluster": int(label)}}
+            )
     return str(result.inserted_id)
 
 
