@@ -2,7 +2,7 @@ from PIL import Image as PILImage, Image
 from PIL.PngImagePlugin import PngInfo
 import time
 
-import src.user_consts as consts
+import user_consts as consts
 
 OPACITY = 128  # Default opacity for watermark (0-255, where 255 is fully opaque)
 PADDING = 10  # Padding from the edges for the watermark

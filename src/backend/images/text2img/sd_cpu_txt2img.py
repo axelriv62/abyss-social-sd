@@ -7,9 +7,9 @@ from bson import Binary
 import base64
 from io import BytesIO
 
-from src.user_consts import STYLES
-from src.backend.utils import mongo
-from src.backend.utils.tagger import tag_image
+from user_consts import STYLES
+from backend.utils import mongo
+from backend.utils.tagger import tag_image
 
 INSTAFLOW_MODEL = "XCLIU/instaflow_0_9B_from_sd_1_5"
 PERFLOW_MODEL = "hansyan/perflow-sd15-dreamshaper"

@@ -8,9 +8,9 @@ from moviepy.editor import ImageSequenceClip
 
 from fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
 
-from src.backend.utils import mongo
-from src.backend.utils.tagger import tag_image
-from src.user_consts import STYLES
+from backend.utils import mongo
+from backend.utils.tagger import tag_image
+from user_consts import STYLES
 
 
 def _images_to_data_uri_mp4(metadata, frames_rgb, fps=8) -> str:

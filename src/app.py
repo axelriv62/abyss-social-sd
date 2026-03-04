@@ -6,13 +6,12 @@ from PIL import Image
 import tempfile
 import os
 
-from src.backend.images.text2img import sd_cpu_txt2img_lora
 from user_consts import STYLES
 from backend.prompt.prompt_engineering import enhance_prompt
 from backend.images import sd_cpu_text2img_interpol, sd_cpu_img2img, sd_cpu_inpainting
-from backend.images.text2img import sd_cpu_txt2img
-from backend.utils.tagger import tag_image
+from backend.images.text2img import sd_cpu_txt2img, sd_cpu_txt2img_lora
 from backend.images.lora_finetuning import lora_finetuning
+from backend.utils.tagger import tag_image
 
 
 app = Flask(__name__)

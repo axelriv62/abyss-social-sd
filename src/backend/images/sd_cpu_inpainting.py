@@ -8,9 +8,9 @@ from diffusers import StableDiffusionInpaintPipeline
 import torch
 
 
-from src.user_consts import STYLES
-from src.backend.utils import mongo
-from src.backend.utils.tagger import tag_image
+from user_consts import STYLES
+from backend.utils import mongo
+from backend.utils.tagger import tag_image
 
 
 MODEL_NAME = "CIDAS/clipseg-rd64-refined"
