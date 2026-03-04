@@ -26,37 +26,41 @@ progress_state = {"value": 0}
 def txt2img():
     """
     Endpoint to generate an image based on a text prompt and an optional style.
+    The client sends a text prompt, an optional style, and an optional model choice (default is 'instaflow').
+
+    The server processes the request using a txt2img pipeline and returns the generated image as a base64 string.
+    Progress is tracked and can be queried by the client.
+
+    :return: JSON response containing the generated image in base64 format or an error message.
     """
     global progress_state
 
-    data = request.get_json()
-    prompt = data.get('prompt', '')
-    prompt = enhance_prompt(prompt)
-    style = data.get('style', None)
-    model = data.get('model', 'instaflow')
+    try:
+        progress_state["value"] = 10  # Start at 10%
 
-    progress_state["value"] = 50
+        # Get the prompt, style, and model from the request
+        data = request.get_json()
+        original_prompt = data.get('prompt')
+        style = data.get('style', None)
+        model = data.get('model', 'instaflow')
 
-    if model == 'perflow':
-        image = sd_cpu_txt2img.generate_perflow(prompt, style)
-    else:
-        image = sd_cpu_txt2img.generate_instaflow(prompt, style)
+        if not original_prompt:
+            return jsonify({"error": "No prompt provided"}), 400
+        enhanced_prompt = enhance_prompt(original_prompt)
 
-    metadata = {
-        "pipeline": "text2img",
-        "prompt": prompt,
-        "style": style,
-        "model": model
-    }
-    image = tag_image(image, metadata)
+        progress_state["value"] = 50
 
-    buffered = BytesIO()
-    image.save(buffered, format="PNG")
-    image_base64 = base64.b64encode(buffered.getvalue()).decode('utf-8')
+        if model == 'perflow':
+            image = sd_cpu_txt2img.generate_perflow(enhanced_prompt, style)
+        else:
+            image = sd_cpu_txt2img.generate_instaflow(enhanced_prompt, style)
 
-    progress_state["value"] = 100
+        progress_state["value"] = 100
 
-    return jsonify({"generated_image": image_base64})
+        return jsonify({"generated_image": image})
+    except Exception as e:
+        progress_state["value"] = 0
+        return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
 
 
 @app.route('/generate/text_to_image_lora', methods=['POST'])
@@ -78,14 +82,17 @@ def txt2img_lora():
         progress_state["value"] = 10
 
         data = request.get_json()
-        prompt = data.get('prompt', '')
-        prompt = enhance_prompt(prompt)
+        original_prompt = data.get('prompt')
         safetensors_base64 = data.get('safetensors')
         lora_placeholder = data.get('lora_placeholder')
         style = data.get('style')
 
-        if not prompt or not safetensors_base64:
-            return jsonify({"error": "No prompt or safetensors provided"}), 400
+        if not original_prompt:
+            return jsonify({"error": "No prompt provided"}), 400
+        enhanced_prompt = enhance_prompt(original_prompt)
+
+        if style and style not in STYLES:
+            style = None
 
         # Décoder le base64 et créer un fichier temporaire
         safetensors_bytes = base64.b64decode(safetensors_base64)
@@ -93,35 +100,20 @@ def txt2img_lora():
             tmp.write(safetensors_bytes)
             tmp_path = tmp.name
 
-        if style and style in STYLES:
-            prompt = f"{prompt}, {STYLES[style]}"
-
         progress_state["value"] = 30
 
         result = sd_cpu_txt2img_lora.generate(
-            prompt=prompt,
+            prompt=enhanced_prompt,
+            style=style,
             safetensor=tmp_path,
             lora_placeholder=lora_placeholder,
-            weight=data.get('weight', 1.0),
-            steps=data.get('steps', 8)
+            weight=1.0,
+            steps=8
         )
-
-        progress_state["value"] = 80
-
-        metadata = {
-            "pipeline": "text2img-lora",
-            "prompt": prompt,
-            "style": style,
-        }
-        result = tag_image(result, metadata)
-
-        buffered = BytesIO()
-        result.save(buffered, format="PNG")
-        img_base64 = base64.b64encode(buffered.getvalue()).decode()
 
         progress_state["value"] = 100
 
-        return jsonify({"generated_image": img_base64})
+        return jsonify({"generated_image": result})
 
     except Exception as e:
         progress_state["value"] = 0
@@ -137,32 +129,44 @@ def txt2img_lora():
 
 @app.route('/generate/text_to_image_interpolation', methods=['POST'])
 def txt2img_interpolation():
+    """
+    Endpoint to generate a video by interpolating between two text prompts.
+    The client sends a text prompt, an optional style, and an interpolation option.
+
+    The server processes the request using a text-to-image interpolation pipeline and returns the generated video as a base64 string.
+    Progress is tracked and can be queried by the client.
+
+    :return: JSON response containing the generated video in base64 format or an error message.
+    """
+
     global progress_state
 
     try:
         progress_state["value"] = 10
 
         data = request.get_json()
-        prompt = data.get('prompt', '')
-        prompt = enhance_prompt(prompt)
+        original_prompt = data.get('prompt')
         style = data.get('style')
         interpolation_option = data.get('interpolation_option', '1prompt')
 
-        if not prompt:
-            return jsonify({"error": "Prompt is required"}), 400
+        # Check if the data is present and correct
+        if not original_prompt:
+            return jsonify({"error": "No prompt provided"}), 400
+        enhanced_prompt = enhance_prompt(original_prompt)
 
-        if style and style in STYLES:
-            prompt = f"{prompt}, {STYLES[style]}"
+        if style and style not in STYLES:
+            style = None
 
         progress_state["value"] = 40
 
         video_data_uri = sd_cpu_text2img_interpol.generate_video(
-            prompt=prompt,
+            prompt=enhanced_prompt,
+            style=style,
             interpolation_option=interpolation_option,
-            num_frames=3,
-            num_inference_steps=4,
+            num_frames=2,
+            num_inference_steps=2,
             guidance_scale=1.0,
-            fps=2
+            fps=1
         )
 
         progress_state["value"] = 100
@@ -193,16 +197,19 @@ def img2img():
         # Get the base64 image, prompt, and style from the request
         data = request.get_json()
         image_base64 = data.get('image_base64')
-        prompt = data.get('prompt', '')
-        prompt = enhance_prompt(prompt)
+        original_prompt = data.get('prompt')
         style = data.get('style')
 
+        # Check if the data is present and correct
         if not image_base64:
             return jsonify({"error": "No image provided"}), 400
 
-        # Append style description to prompt if style is provided
-        if style and style in STYLES:
-            prompt = f"{prompt}, {STYLES[style]}"
+        if not original_prompt:
+            return jsonify({"error": "No prompt provided"}), 400
+        enhanced_prompt = enhance_prompt(original_prompt)
+
+        if style and style not in STYLES:
+            style = None
 
         progress_state["value"] = 30  # 30% after data received
 
@@ -213,25 +220,11 @@ def img2img():
         progress_state["value"] = 50  # 50% after image loaded
 
         # Generate image using the img2img pipeline
-        result = sd_cpu_img2img.generate(init_image, prompt)
-
-        progress_state["value"] = 80  # 80% after generation
-
-        metadata = {
-            "pipeline": "img2img",
-            "prompt": prompt,
-            "style": style,
-        }
-        result = tag_image(result, metadata)
-
-        # Convert result to base64
-        buffered = BytesIO()
-        result.save(buffered, format="PNG")
-        img_base64 = base64.b64encode(buffered.getvalue()).decode()
+        result = sd_cpu_img2img.generate(init_image, enhanced_prompt, style)
 
         progress_state["value"] = 100  # 100% complete
 
-        return jsonify({"generated_image": img_base64})
+        return jsonify({"generated_image": result})
 
     except Exception as e:
         progress_state["value"] = 0
@@ -260,16 +253,16 @@ def inpainting():
         image_base64 = data.get('image_base64')
         mask_prompt = data.get('mask_prompt')
         mask_data = data.get('mask_data')
-        prompt = data.get('prompt', '')
-        prompt = enhance_prompt(prompt)
+        original_prompt = data.get('prompt')
         style = data.get('style')
 
+        # Check if the required data is present
         if not image_base64:
-            return jsonify({"error": "Image is required"}), 400
+            return jsonify({"error": "No image provided"}), 400
 
-        # Append style to prompt
-        if style and style in STYLES:
-            prompt = f"{prompt}, {STYLES[style]}"
+        if not original_prompt:
+            return jsonify({"error": "No prompt provided"}), 400
+        enhanced_prompt = enhance_prompt(original_prompt)
 
         progress_state["value"] = 30  # 30% after data received
 
@@ -284,36 +277,16 @@ def inpainting():
             # Decode mask image from drawing
             mask_image_data = base64.b64decode(mask_data)
             mask_image = Image.open(BytesIO(mask_image_data))
-            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_image, prompt)
+            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_image, enhanced_prompt, style)
         elif mask_prompt:
             # Use text prompt for mask generation
-            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_prompt, prompt)
+            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_prompt, enhanced_prompt, style)
         else:
-            return jsonify({"error": "Either mask_prompt or mask_data is required"}), 400
-
-        progress_state["value"] = 80  # 80% after generation
-
-        metadata = {
-            "pipeline": "inpainting",
-            "prompt": prompt,
-            "style": style,
-        }
-        if mask_prompt: metadata["mask_prompt"] = mask_prompt
-        result = tag_image(result, metadata)
-
-        # Convert result to base64
-        buffered = BytesIO()
-        result.save(buffered, format="PNG")
-        img_base64 = base64.b64encode(buffered.getvalue()).decode()
-
-        # Convert mask to base64
-        mask_buffered = BytesIO()
-        mask_image.save(mask_buffered, format="PNG")
-        mask_base64 = base64.b64encode(mask_buffered.getvalue()).decode()
+            return jsonify({"error": "No mask_prompt or mask_data provided"}), 400
 
         progress_state["value"] = 100  # 100% complete
 
-        return jsonify({"generated_image": img_base64, "mask_image": mask_base64})
+        return jsonify({"generated_image": result, "mask_image": mask_image})
 
     except Exception as e:
         progress_state["value"] = 0
@@ -359,6 +332,6 @@ def generate_lora_finetuning():
         "generated_image": img_base64
     })
 
+
 if __name__ == '__main__':
-    # Lancement de l'application.
     app.run(debug=True, port=5005)

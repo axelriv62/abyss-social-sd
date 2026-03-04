@@ -32,3 +32,6 @@ mutagen==1.47.0
 flask
 fastsdcpu-pip
 flask-cors
+pymongo
+torchvision
+pymongo
