@@ -41,7 +41,6 @@ def txt2img():
         # Get the prompt, style, and model from the request
         data = request.get_json()
         original_prompt = data.get('prompt')
-        prompt = enhance_prompt(original_prompt)
         style = data.get('style', None)
         model = data.get('model', 'instaflow')
 
@@ -52,25 +51,13 @@ def txt2img():
         progress_state["value"] = 50
 
         if model == 'perflow':
-            image = sd_cpu_txt2img.generate_perflow(prompt, style)
+            image = sd_cpu_txt2img.generate_perflow(enhanced_prompt, style)
         else:
-            image = sd_cpu_txt2img.generate_instaflow(prompt, style)
-
-        metadata = {
-            "pipeline": "text2img",
-            "prompt": enhanced_prompt,
-            "style": style,
-            "model": model
-        }
-        image = tag_image(image, metadata)
-
-        buffered = BytesIO()
-        image.save(buffered, format="PNG")
-        image_base64 = base64.b64encode(buffered.getvalue()).decode('utf-8')
+            image = sd_cpu_txt2img.generate_instaflow(enhanced_prompt, style)
 
         progress_state["value"] = 100
 
-        return jsonify({"generated_image": image_base64})
+        return jsonify({"generated_image": image})
     except Exception as e:
         progress_state["value"] = 0
         return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500

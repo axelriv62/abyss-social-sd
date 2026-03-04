@@ -3,6 +3,13 @@ import torch
 from torchvision import transforms
 from diffusers.pipelines.stable_diffusion import StableDiffusionPipeline
 from .scheduler_perflow import PeRFlowScheduler
+from bson import Binary
+import base64
+from io import BytesIO
+
+from src.user_consts import STYLES
+from src.backend.utils import mongo
+from src.backend.utils.tagger import tag_image
 
 INSTAFLOW_MODEL = "XCLIU/instaflow_0_9B_from_sd_1_5"
 PERFLOW_MODEL = "hansyan/perflow-sd15-dreamshaper"
@@ -15,11 +22,46 @@ def generate_instaflow(prompt: str, style: str = None):
     if style:
         prompt = f"{prompt}, style: {style}"
 
-    image = pipe(prompt=prompt,
-                  num_inference_steps=1,
-                  guidance_scale=0.0).images[0]
+    interence_steps = 1
+    guidance_scale = 0.0
 
-    return image
+    result = pipe(prompt=prompt,
+                  num_inference_steps=interence_steps,
+                  guidance_scale=guidance_scale).images[0]
+
+    # Tag the generated image with watermark and metadata
+    metadata = {
+        "pipeline": "txt2img",
+        "prompt": prompt,
+        "model": "instaflow",
+        "num_inference_steps": interence_steps,
+        "guidance_scale": guidance_scale
+    }
+
+    if style: metadata["style"] = STYLES[style]
+    result = tag_image(result, metadata)
+
+    # Prepare prompts for MongoDB storage, including both the main prompt and the style if provided
+    prompts = [{"type": "main", "text": prompt}]
+    if style: prompts.append({"type": "style", "text": STYLES[style]})
+
+    # Convert PIL Image
+    buffered = BytesIO()
+    result.save(buffered, format="PNG")
+    result_blob = Binary(buffered.getvalue())  # to bytes for MongoDB storage
+    result_base64 = base64.b64encode(buffered.getvalue()).decode()  # to base64 for the frontend
+
+    # Store the generated image and its metadata in MongoDB
+    mongo.add_image(
+        image_blob=result_blob,
+        prompts=prompts,
+        pipeline="txt2img",
+        model="instaflow",
+        num_inference_steps=interence_steps,
+        guidance_scale=guidance_scale
+    )
+
+    return result_base64
 
 
 def generate_perflow(prompt: str, style: str = None):
@@ -34,19 +76,52 @@ def generate_perflow(prompt: str, style: str = None):
     if style:
         prompt = f"{prompt}, style: {style}"
 
+    num_inference_steps = 8
+    guidance_scale = 7.5
+
     samples = pipe(
         prompt=[prompt],
         height=512,
         width=512,
-        num_inference_steps=8,
-        guidance_scale=7.5,
+        num_inference_steps=num_inference_steps,
+        guidance_scale=guidance_scale,
         generator=generator,
         output_type='pt',
     ).images
 
     to_pil = transforms.ToPILImage()
-    image = to_pil(samples[0])
+    result = to_pil(samples[0])
 
-    image.save("./image_perflow.png")
+    # Tag the generated image with watermark and metadata
+    metadata = {
+        "pipeline": "txt2img",
+        "prompt": prompt,
+        "model": "perflow",
+        "num_inference_steps": num_inference_steps,
+        "guidance_scale": guidance_scale
+    }
 
-    return image
+    if style: metadata["style"] = STYLES[style]
+    result = tag_image(result, metadata)
+
+    # Prepare prompts for MongoDB storage, including both the main prompt and the style if provided
+    prompts = [{"type": "main", "text": prompt}]
+    if style: prompts.append({"type": "style", "text": STYLES[style]})
+
+    # Convert PIL Image
+    buffered = BytesIO()
+    result.save(buffered, format="PNG")
+    result_blob = Binary(buffered.getvalue())  # to bytes for MongoDB storage
+    result_base64 = base64.b64encode(buffered.getvalue()).decode()  # to base64 for the frontend
+
+    # Store the generated image and its metadata in MongoDB
+    mongo.add_image(
+        image_blob=result_blob,
+        prompts=prompts,
+        pipeline="txt2img",
+        model="perflow",
+        num_inference_steps=num_inference_steps,
+        guidance_scale=guidance_scale
+    )
+
+    return result_base64
