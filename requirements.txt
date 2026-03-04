@@ -33,3 +33,5 @@ flask
 fastsdcpu-pip
 flask-cors
 pymongo
+torchvision
+pymongo

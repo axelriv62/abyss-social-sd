@@ -3,13 +3,17 @@ import os
 import tempfile
 
 import numpy as np
+from bson import Binary
 from moviepy.editor import ImageSequenceClip
 
 from fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
+
+from src.backend.utils import mongo
 from src.backend.utils.tagger import tag_image
+from src.user_consts import STYLES
 
 
-def _images_to_data_uri_mp4(frames_rgb, fps=8):
+def _images_to_data_uri_mp4(metadata, frames_rgb, fps=8) -> str:
     clip = ImageSequenceClip(frames_rgb, fps=fps)
 
     with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp:
@@ -19,6 +23,19 @@ def _images_to_data_uri_mp4(frames_rgb, fps=8):
 
     with open(out_path, "rb") as f:
         b64 = base64.b64encode(f.read()).decode("utf-8")
+        result_blob = Binary(f.read()) # to bytes for MongoDB storage
+
+        # Store the generated image and its metadata in MongoDB
+        mongo.add_image(
+            image_blob=result_blob,
+            prompts=metadata["prompts"],
+            pipeline=metadata["pipeline"],
+            model=metadata["model"],
+            num_inference_steps=metadata["num_inference_steps"],
+            guidance_scale=metadata["guidance_scale"],
+            num_frames=len(frames_rgb),
+            fps=fps,
+        )
 
     try:
         os.remove(out_path)
@@ -28,15 +45,20 @@ def _images_to_data_uri_mp4(frames_rgb, fps=8):
     return "data:video/mp4;base64," + b64
 
 
-def generate_video(prompt, interpolation_option="1prompt", num_frames=12,
+def generate_video(prompt, interpolation_option="1prompt", style: str = None, num_frames=12,
                    num_inference_steps=4, guidance_scale=1.0, fps=8):
-    pipe = get_lcm_model_pipeline()  # même logique que img2img
+
+    pipe = get_lcm_model_pipeline()
 
     frames = []
     prompt_a = prompt
     prompt_b = prompt + ", in a different season, different lighting"
 
     negative_prompt = "blurry, low quality, deformed, distorted"
+
+    # Store the original prompt for MongoDB storage before appending the style
+    input_prompt_a = prompt_a
+    if style: prompt_a = f"{prompt}, style: {STYLES[style]}"
 
     for i in range(num_frames):
         alpha = i / (num_frames - 1) if num_frames > 1 else 0.0
@@ -66,12 +88,23 @@ def generate_video(prompt, interpolation_option="1prompt", num_frames=12,
                 guidance_scale=guidance_scale
             ).images[0]
 
+        # Tag the generated image with watermark and metadata
         metadata = {
             "pipeline": "text2img-interpolation",
-            "prompt": prompt,
+            "prompt": input_prompt_a,
+            "model": "lcm",
+            "num_inference_steps": num_inference_steps,
+            "guidance_scale": guidance_scale,
         }
-        out = tag_image(out, metadata)
+        if style: metadata["style"] = STYLES[style]
+        result = tag_image(out, metadata)
 
-        frames.append(np.array(out.convert("RGB"), dtype=np.uint8))
+        # Prepare prompts for MongoDB storage, including both the main prompt and the style if provided
+        prompts = [{"type": "main", "text": input_prompt_a}]
+        if style: prompts.append({"type": "style", "text": STYLES[style]})
 
-    return _images_to_data_uri_mp4(frames, fps=fps)
+        metadata["prompts"] = prompts
+
+        frames.append(np.array(result.convert("RGB"), dtype=np.uint8))
+
+    return _images_to_data_uri_mp4(metadata, frames, fps=fps)

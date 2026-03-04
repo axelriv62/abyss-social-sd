@@ -10,7 +10,8 @@ from src.backend.utils import mongo
 from src.backend.utils.tagger import tag_image
 
 
-def generate(init_image: "Image.Image", prompt: str, style: str = None, num_inference_steps: int = 4, guidance_scale: float = 1.0, strength: float = 0.5) -> str:
+def generate(init_image: "Image.Image", prompt: str, style: str = None, num_inference_steps: int = 4,
+             guidance_scale: float = 1.0, strength: float = 0.5) -> str:
     """
     Generate an image based on the given prompt and initial image using an img2img pipeline.
     The generated image is tagged with watermark and metadata before being stored in MongoDB.

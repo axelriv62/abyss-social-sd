@@ -26,37 +26,54 @@ progress_state = {"value": 0}
 def txt2img():
     """
     Endpoint to generate an image based on a text prompt and an optional style.
+    The client sends a text prompt, an optional style, and an optional model choice (default is 'instaflow').
+
+    The server processes the request using a txt2img pipeline and returns the generated image as a base64 string.
+    Progress is tracked and can be queried by the client.
+
+    :return: JSON response containing the generated image in base64 format or an error message.
     """
     global progress_state
 
-    data = request.get_json()
-    prompt = data.get('prompt', '')
-    prompt = enhance_prompt(prompt)
-    style = data.get('style', None)
-    model = data.get('model', 'instaflow')
+    try:
+        progress_state["value"] = 10  # Start at 10%
 
-    progress_state["value"] = 50
+        # Get the prompt, style, and model from the request
+        data = request.get_json()
+        original_prompt = data.get('prompt')
+        prompt = enhance_prompt(original_prompt)
+        style = data.get('style', None)
+        model = data.get('model', 'instaflow')
 
-    if model == 'perflow':
-        image = sd_cpu_txt2img.generate_perflow(prompt, style)
-    else:
-        image = sd_cpu_txt2img.generate_instaflow(prompt, style)
+        if not original_prompt:
+            return jsonify({"error": "No prompt provided"}), 400
+        enhanced_prompt = enhance_prompt(original_prompt)
 
-    metadata = {
-        "pipeline": "text2img",
-        "prompt": prompt,
-        "style": style,
-        "model": model
-    }
-    image = tag_image(image, metadata)
+        progress_state["value"] = 50
 
-    buffered = BytesIO()
-    image.save(buffered, format="PNG")
-    image_base64 = base64.b64encode(buffered.getvalue()).decode('utf-8')
+        if model == 'perflow':
+            image = sd_cpu_txt2img.generate_perflow(prompt, style)
+        else:
+            image = sd_cpu_txt2img.generate_instaflow(prompt, style)
 
-    progress_state["value"] = 100
+        metadata = {
+            "pipeline": "text2img",
+            "prompt": prompt,
+            "style": style,
+            "model": model
+        }
+        image = tag_image(image, metadata)
 
-    return jsonify({"generated_image": image_base64})
+        buffered = BytesIO()
+        image.save(buffered, format="PNG")
+        image_base64 = base64.b64encode(buffered.getvalue()).decode('utf-8')
+
+        progress_state["value"] = 100
+
+        return jsonify({"generated_image": image_base64})
+    except Exception as e:
+        progress_state["value"] = 0
+        return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
 
 
 @app.route('/generate/text_to_image_lora', methods=['POST'])
@@ -137,32 +154,44 @@ def txt2img_lora():
 
 @app.route('/generate/text_to_image_interpolation', methods=['POST'])
 def txt2img_interpolation():
+    """
+    Endpoint to generate a video by interpolating between two text prompts.
+    The client sends a text prompt, an optional style, and an interpolation option.
+
+    The server processes the request using a text-to-image interpolation pipeline and returns the generated video as a base64 string.
+    Progress is tracked and can be queried by the client.
+
+    :return: JSON response containing the generated video in base64 format or an error message.
+    """
+
     global progress_state
 
     try:
         progress_state["value"] = 10
 
         data = request.get_json()
-        prompt = data.get('prompt', '')
-        prompt = enhance_prompt(prompt)
+        original_prompt = data.get('prompt')
         style = data.get('style')
         interpolation_option = data.get('interpolation_option', '1prompt')
 
-        if not prompt:
-            return jsonify({"error": "Prompt is required"}), 400
+        # Check if the data is present and correct
+        if not original_prompt:
+            return jsonify({"error": "No prompt provided"}), 400
+        enhanced_prompt = enhance_prompt(original_prompt)
 
-        if style and style in STYLES:
-            prompt = f"{prompt}, {STYLES[style]}"
+        if style and style not in STYLES:
+            style = None
 
         progress_state["value"] = 40
 
         video_data_uri = sd_cpu_text2img_interpol.generate_video(
-            prompt=prompt,
+            prompt=enhanced_prompt,
+            style=style,
             interpolation_option=interpolation_option,
-            num_frames=3,
-            num_inference_steps=4,
+            num_frames=2,
+            num_inference_steps=2,
             guidance_scale=1.0,
-            fps=2
+            fps=1
         )
 
         progress_state["value"] = 100
