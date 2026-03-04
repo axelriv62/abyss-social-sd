@@ -6,8 +6,9 @@ from PIL import Image
 import tempfile
 import os
 
-from src.backend.images.text2img import sd_cpu_txt2img_lora
 from user_consts import STYLES
+from src.backend.ranking.rank_images import rank_images
+from backend.images.text2img import sd_cpu_txt2img_lora
 from backend.prompt.prompt_engineering import enhance_prompt
 from backend.images import sd_cpu_text2img_interpol, sd_cpu_img2img, sd_cpu_inpainting
 from backend.images.text2img import sd_cpu_txt2img
@@ -302,6 +303,7 @@ def get_progress():
     global progress_state
     return jsonify({"progress_value": progress_state["value"]})
 
+
 @app.route('/generate/lora_finetuning', methods=['POST'])
 def generate_lora_finetuning():
     """Endpoint to perform LoRA fine-tuning based on a text prompt and a set of input images."""
@@ -331,6 +333,25 @@ def generate_lora_finetuning():
     return jsonify({
         "generated_image": img_base64
     })
+
+
+@app.route('/rank/ranking_images', methods=['POST'])
+def get_ranking_images():
+    """
+    Endpoint to rank images based on their metadata and a given criterion.
+    The client can specify the number of top-ranked images to return.
+
+    :param top_n: The number of top-ranked images to return (optional, default is 50).
+    :return: JSON response containing the ranked list of images or an error message.
+    """
+    try:
+        data = request.get_json()
+        top_n = data.get('top_n')
+        ranked_images = rank_images(top_n=top_n)
+        return jsonify({"ranked_images": ranked_images})
+
+    except Exception as e:
+        return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
 
 
 if __name__ == '__main__':
