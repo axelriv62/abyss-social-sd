@@ -7,7 +7,8 @@ import tempfile
 import os
 
 from user_consts import STYLES
-from backend.ranking.rank_images import rank_images
+from init_db import check_if_collection_exists_or_create
+from backend.ranking.rank_images import get_top_ranked_images
 from backend.images.text2img import sd_cpu_txt2img_lora
 from backend.prompt.prompt_engineering import enhance_prompt
 from backend.images import sd_cpu_text2img_interpol, sd_cpu_img2img, sd_cpu_inpainting
@@ -352,7 +353,7 @@ def get_ranking_images():
     try:
         data = request.get_json()
         top_n = data.get('top_n')
-        ranked_images = rank_images(top_n=top_n)
+        ranked_images = get_top_ranked_images(top_n=top_n)
         return jsonify({"ranked_images": ranked_images})
 
     except Exception as e:
@@ -360,4 +361,5 @@ def get_ranking_images():
 
 
 if __name__ == '__main__':
+    check_if_collection_exists_or_create()
     app.run(debug=True, port=5005)
