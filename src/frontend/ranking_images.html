@@ -351,11 +351,11 @@
                         <span class="rank-badge">#${index + 1}</span>
                         ${item.image.type === "video"
                             ? `<video src="data:video/mp4;base64,${item.image.blob}" autoplay muted loop style="width:100%;aspect-ratio:1;object-fit:cover;display:block;"></video>`
-                            : `<img src="data:image/png;base64,${item.image.blob}" alt="Image classée #${index + 1}">`
+                            : `<img src="data:image/png;base64,${item.image.blob}" alt="item.image.name">`
                         }
                         <div class="card-info">
                             <div class="score">Score: ${item.analysis.score}</div>
-                            <div class="filename">Date: ${new Date(item.generated_at).toLocaleString('fr-FR', { hour12: false })}</div>
+                            <div class="filename">Name: ${item.image.name}</div>
                         </div>
                     `;
 

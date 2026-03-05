@@ -166,7 +166,7 @@ def generate(prompt: str, safetensor: str, style: str = None, lora_placeholder: 
         "num_inference_steps": steps,
     }
     if style: metadata["style"] = STYLES[style]
-    result = tag_image(result, metadata)
+    result, pnginfo = tag_image(result, metadata)
 
     # Prepare prompts for MongoDB storage, including both the main prompt and the style if provided
     prompts = [{"type": "main", "text": input_prompt}]
@@ -174,7 +174,7 @@ def generate(prompt: str, safetensor: str, style: str = None, lora_placeholder: 
 
     # Convert PIL Image
     buffered = BytesIO()
-    result.save(buffered, format="PNG")
+    result.save(buffered, format="PNG", pnginfo=pnginfo)
     result_blob = Binary(buffered.getvalue())  # to bytes for MongoDB storage
     result_base64 = base64.b64encode(buffered.getvalue()).decode()  # to base64 for the frontend
 

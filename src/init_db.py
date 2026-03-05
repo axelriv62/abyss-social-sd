@@ -11,9 +11,10 @@ validator = {
         "properties": {
             "image": {
                 "bsonType": "object",
-                "required": ["blob", "type"],
+                "required": ["blob", "name", "type"],
                 "properties": {
                     "blob": {"bsonType": "binData"},
+                    "name": {"bsonType": "string"},
                     "type": {"bsonType": "string"} # e.g., "image" or "video"
                 }
             },

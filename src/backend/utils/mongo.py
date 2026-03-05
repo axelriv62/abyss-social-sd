@@ -52,8 +52,10 @@ def add_image(image_blob: Binary,
     """
 
     # Build image dict with blob and type (video or image based on pipeline)
+    generated_at = datetime.now()
     image = {
         "blob": image_blob,
+        "name": f"{pipeline}_{generated_at.strftime('%Y%m%d-%H%M%S')}"
     }
     image["type"] = "video" if pipeline == "text2img-interpolation" else "image"
 
@@ -102,12 +104,12 @@ def add_image(image_blob: Binary,
         "generation": generation,
         "embedding": computed_embedding,
         "analysis": analysis,
-        "generated_at": datetime.now()
+        "generated_at": generated_at
     }
 
     # Insert the document into the collection and return the inserted ID
-
     result = collection.insert_one(document)
+
     # Recalcul clustering
     docs = list(collection.find({"embedding": {"$exists": True}}))
 
@@ -143,7 +145,7 @@ def get_all_images(by_rank: bool = False, rank: int = None) -> List[Dict[str, An
     # Convert data for API response: ObjectId to string, datetime to ISO format, and blob to base64
     for image in images:
         image["_id"] = str(image["_id"])
-        image["generated_at"] = image["generated_at"].isoformat()
+        image["generated_at"] = image["generated_at"].strftime('%Y%m%d-%H%M%S')
         if "image" in image and "blob" in image["image"]:
             image["image"]["blob"] = base64.b64encode(image["image"]["blob"]).decode()
 
