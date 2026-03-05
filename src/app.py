@@ -1,4 +1,4 @@
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, render_template
 from flask_cors import CORS
 import base64
 from io import BytesIO
@@ -359,6 +359,21 @@ def get_ranking_images():
     except Exception as e:
         return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
 
+@app.route('/publish/prompt', methods=['GET'])
+def prompt_publish():
+    return render_template("page1_prompt.html")
+
+@app.route('/publish/gallery', methods=['GET'])
+def gallery_publish():
+    return render_template("page2_gallery.html")
+
+@app.route('/publish/inpainting', methods=['GET'])
+def inpainting_publish():
+    return render_template("page3_inpainting.html")
+
+@app.route('/publish', methods=['GET'])
+def publish():
+    return render_template("page4_publish.html")
 
 if __name__ == '__main__':
     check_if_collection_exists_or_create()
