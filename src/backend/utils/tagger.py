@@ -2,7 +2,7 @@ from PIL import Image as PILImage, Image
 from PIL.PngImagePlugin import PngInfo
 import time
 
-import src.user_consts as consts
+import user_consts as consts
 
 OPACITY = 128  # Default opacity for watermark (0-255, where 255 is fully opaque)
 PADDING = 10  # Padding from the edges for the watermark
@@ -61,7 +61,8 @@ def add_metadata(image: PILImage, metadata: dict) -> tuple[PILImage, PngInfo]:
     for key, value in metadata.items():
         pnginfo.add_text(str(key), str(value))
 
-    pnginfo.add_text("time", time.strftime("%Y-%m-%d %H:%M:%S"))
+    pnginfo.add_text("time", time.strftime("%Y-%m-%d-%H:%M:%S"))
+    pnginfo.add_text("name", time.strftime("%Y-%m-%d-%H:%M:%S"))
 
     return image, pnginfo
 
@@ -79,4 +80,4 @@ def tag_image(image: PILImage, metadata: dict) -> PILImage:
     image_with_watermark = add_watermark(image)
     tagged_image, pnginfo = add_metadata(image_with_watermark, metadata)
 
-    return tagged_image
+    return tagged_image, pnginfo

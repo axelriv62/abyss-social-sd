@@ -8,9 +8,9 @@ from diffusers import StableDiffusionInpaintPipeline
 import torch
 
 
-from src.user_consts import STYLES
-from src.backend.utils import mongo
-from src.backend.utils.tagger import tag_image
+from user_consts import STYLES
+from backend.utils import mongo
+from backend.utils.tagger import tag_image
 
 
 MODEL_NAME = "CIDAS/clipseg-rd64-refined"
@@ -82,7 +82,7 @@ def generate(init_image: "Image.Image", mask, prompt: str, style: str = None, nu
     if style: metadata["style"] = STYLES[style]
     if isinstance(mask, str):
         metadata["mask_prompt"] = mask_infos.get("mask_prompt")
-    result = tag_image(result, metadata)
+    result, pnginfo = tag_image(result, metadata)
 
     # Prepare prompts for MongoDB storage, including both the main prompt and the style if provided
     prompts = [{"type": "main", "text": input_prompt}]
@@ -90,7 +90,7 @@ def generate(init_image: "Image.Image", mask, prompt: str, style: str = None, nu
 
     # Convert PIL Image
     buffered_image = BytesIO()
-    result.save(buffered_image, format="PNG")
+    result.save(buffered_image, format="PNG", pnginfo=pnginfo)
     result_blob = Binary(buffered_image.getvalue()) # to bytes for MongoDB storage
     result_base64 = base64.b64encode(buffered_image.getvalue()).decode() # to base64 for the frontend
 

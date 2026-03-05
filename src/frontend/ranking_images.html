@@ -220,7 +220,7 @@
     <div class="controls">
         <label for="topN">Nombre d'images à afficher :</label>
         <input type="number" id="topN" value="50" min="1" max="500">
-        <button id="rankBtn" onclick="launchRanking()">Lancer le classement</button>
+        <button id="rankBtn" onclick="launchRanking()">Relancer le classement</button>
     </div>
 
     <div id="status"></div>
@@ -251,7 +251,13 @@
 
         function closeLightbox() {
             document.getElementById('lightbox').classList.remove('open');
+            const existingVideo = document.getElementById('lightbox-video');
+            if (existingVideo) existingVideo.remove();
+            const img = document.getElementById('lightbox-img');
+            img.src = "";
+            img.style.display = "block";
         }
+
 
         function navigateLightbox(direction) {
             currentIndex = Math.max(0, Math.min(rankedImages.length - 1, currentIndex + direction));
@@ -261,10 +267,32 @@
         function updateLightbox() {
             const item = rankedImages[currentIndex];
             const filename = item.generated_at || item._id;
-            document.getElementById('lightbox-img').src = `data:image/png;base64,${item.image.blob}`;
-            document.getElementById('lightbox-img').alt = filename;
+
+            // Remove any existing video in lightbox
+            const existingVideo = document.getElementById('lightbox-video');
+            if (existingVideo) existingVideo.remove();
+
+            const img = document.getElementById('lightbox-img');
+
+            if (item.image.type === "video") {
+                img.style.display = "none";
+                img.src = "";
+                const video = document.createElement('video');
+                video.id = 'lightbox-video';
+                video.src = `data:video/mp4;base64,${item.image.blob}`;
+                video.autoplay = true;
+                video.muted = true;
+                video.loop = true;
+                video.controls = true;
+                video.style.cssText = 'max-width:90vw;max-height:80vh;border-radius:10px;box-shadow:0 0 60px rgba(124,58,237,0.5);object-fit:contain;';
+                img.insertAdjacentElement('afterend', video);
+            } else {
+                img.src = `data:image/png;base64,${item.image.blob}`;
+                img.style.display = "block";
+            }
+
             document.getElementById('lightbox-info').textContent =
-                `#${currentIndex + 1} — ${filename} — Score : ${item.analysis?.score || 'N/A'}`;
+                `#${currentIndex + 1} — ${filename} — Score : ${item.analysis?.score?.toFixed(4) || 'N/A'}`;
             document.getElementById('prevBtn').disabled = currentIndex === 0;
             document.getElementById('nextBtn').disabled = currentIndex === rankedImages.length - 1;
         }
@@ -308,6 +336,11 @@
                 const data = await response.json();
                 rankedImages = data.ranked_images;
 
+                if (rankedImages.length === 0) {
+                    status.textContent = '📭 Aucune image dans la base de données.';
+                    return;
+                }
+
                 status.textContent = `✅ ${rankedImages.length} image(s) classée(s) par score esthétique`;
 
                 rankedImages.forEach((item, index) => {
@@ -316,13 +349,18 @@
 
                     card.innerHTML = `
                         <span class="rank-badge">#${index + 1}</span>
-                        <img src="data:image/png;base64,${item.image.blob}" alt="${item.generated_at}" loading="lazy">
+                        ${item.image.type === "video"
+                            ? `<video src="data:video/mp4;base64,${item.image.blob}" autoplay muted loop style="width:100%;aspect-ratio:1;object-fit:cover;display:block;"></video>`
+                            : `<img src="data:image/png;base64,${item.image.blob}" alt="item.image.name">`
+                        }
                         <div class="card-info">
                             <div class="score">Score: ${item.analysis.score}</div>
-                            <div class="filename">Date: ${new Date(item.generated_at).toLocaleString('fr-FR', { hour12: false })}</div>
+                            <div class="filename">Name: ${item.image.name}</div>
                         </div>
                     `;
-                    card.querySelector('img').addEventListener('click', () => openLightbox(index));
+
+                    const mediaEl = card.querySelector('img, video');
+                    if (mediaEl) mediaEl.addEventListener('click', () => openLightbox(index));
                     gallery.appendChild(card);
                 });
 
@@ -334,6 +372,10 @@
                 btn.disabled = false;
             }
         }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            launchRanking();
+        });
     </script>
 
 </body>

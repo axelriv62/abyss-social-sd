@@ -5,11 +5,12 @@ from typing import List, Dict, Any
 from datetime import datetime
 from backend.analysis.compute_embeddings import compute_embedding_from_blob
 from backend.analysis.clustering import compute_clusters
+import user_consts as consts
 
 
-client = MongoClient("mongodb://localhost:27017/")
-database = client["sae25"]
-collection = database["images"]
+client = MongoClient(consts.MONGO_URI)
+db = client[consts.MONGO_DB]
+collection = db[consts.MONGO_COLLECTION]
 
 
 def add_image(image_blob: Binary,
@@ -50,6 +51,14 @@ def add_image(image_blob: Binary,
     :return: The ID of the inserted document as a string
     """
 
+    # Build image dict with blob and type (video or image based on pipeline)
+    generated_at = datetime.now()
+    image = {
+        "blob": image_blob,
+        "name": f"{pipeline}_{generated_at.strftime('%Y%m%d-%H%M%S')}"
+    }
+    image["type"] = "video" if pipeline == "text2img-interpolation" else "image"
+
     # Build generation dict, only include pipeline (required) and non-None values
     generation = {
         "pipeline": pipeline,
@@ -80,26 +89,27 @@ def add_image(image_blob: Binary,
     if cluster is not None:
         analysis["cluster"] = cluster
 
-    #Auto-compute embedding if not provided
-    computed_embedding = compute_embedding_from_blob(image_blob)
+    # Auto-compute embedding only if not provided
+    if embedding is not None:
+        computed_embedding = embedding
+    else:
+        computed_embedding = compute_embedding_from_blob(image_blob)
 
     # Construct the document to be inserted
     document = {
-        "image": {
-            "blob": image_blob,
-        },
+        "image": image,
         "prompt": {
             "prompts": prompts
         },
         "generation": generation,
         "embedding": computed_embedding,
         "analysis": analysis,
-        "generated_at": datetime.now()
+        "generated_at": generated_at
     }
 
     # Insert the document into the collection and return the inserted ID
-
     result = collection.insert_one(document)
+
     # Recalcul clustering
     docs = list(collection.find({"embedding": {"$exists": True}}))
 
@@ -128,13 +138,14 @@ def get_all_images(by_rank: bool = False, rank: int = None) -> List[Dict[str, An
     if by_rank and rank is not None:
         query_filter["analysis.ranking"] = {"$lte": rank, "$gte": 1}
 
-    # Retrieve documents from the collection, sorted by generated_at in descending order
-    images = list(collection.find(query_filter).sort("generated_at", -1))
+    # Retrieve documents from the collection sorted by ranking ascending when filtering by rank, otherwise by insertion order
+    sort_order = [("analysis.ranking", 1)] if by_rank else [("generated_at", -1)]
+    images = list(collection.find(query_filter, sort=sort_order))
 
+    # Convert data for API response: ObjectId to string, datetime to ISO format, and blob to base64
     for image in images:
         image["_id"] = str(image["_id"])
-        image["generated_at"] = image["generated_at"].isoformat()
-        # Convert binary blob to base64 for JSON serialization
+        image["generated_at"] = image["generated_at"].strftime('%Y%m%d-%H%M%S')
         if "image" in image and "blob" in image["image"]:
             image["image"]["blob"] = base64.b64encode(image["image"]["blob"]).decode()
 
@@ -169,19 +180,3 @@ def update_image_analysis(image_id: str, score: float = None, ranking: int = Non
         {"$set": update_fields}
     )
     return result.modified_count > 0
-
-
-# image_test = Image.open(os.path.join(consts.IN_FOLDER, 'test.png'))
-# add_image(image_test.tobytes(), prompts=[{"type": "text", "text": "A test image"}], pipeline="test_pipeline", model="test_model", num_inference_steps=4, guidance_scale=1.0, seed=42, strength=0.5, num_frames=12, fps=8, lora={"name": "test_lora", "strength": 0.5}, mask={"mask_type": "test_mask", "mask_prompt": "a mask prompt", "mask_image": b"binarymaskdata"}, embedding=[0.1, 0.2, 0.3], score=4.5, ranking=1, cluster=0)
-# image_test2 = Image.open(os.path.join(consts.IN_FOLDER, 'watermark.png'))
-# add_image(image_test2.tobytes(), prompts=[{"type": "text", "text": "Another test image"}], pipeline="test_pipeline_2", model="test_model_2", num_inference_steps=8, guidance_scale=1.5, seed=123, strength=0.7, num_frames=24, fps=12, lora={"name": "test_lora_2", "strength": 0.7}, mask={"mask_type": "test_mask_2", "mask_prompt": "another mask prompt", "mask_image": b"anotherbinarymaskdata"}, embedding=[0.4, 0.5, 0.6], score=3.8, ranking=2, cluster=1)
-# print(get_all_images())
-
-
-# image = get_all_images()[0]
-# if image and "image" in image and "blob" in image["image"]:
-#     image_blob = image["image"]["blob"]
-#     # Convert base64 string back to bytes
-#     image_bytes = base64.b64decode(image_blob)
-#     with open("retrieved_image_2.png", "wb") as f:
-#         f.write(image_bytes)

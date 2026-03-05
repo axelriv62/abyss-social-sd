@@ -5,9 +5,9 @@ from fastsdcpu.pipelines.lcm import get_lcm_model_pipeline, get_image_to_image_p
 from PIL import Image
 
 
-from src.user_consts import STYLES
-from src.backend.utils import mongo
-from src.backend.utils.tagger import tag_image
+from user_consts import STYLES
+from backend.utils import mongo
+from backend.utils.tagger import tag_image
 
 
 def generate(init_image: "Image.Image", prompt: str, style: str = None, num_inference_steps: int = 4,
@@ -53,7 +53,7 @@ def generate(init_image: "Image.Image", prompt: str, style: str = None, num_infe
         "strength": strength,
     }
     if style: metadata["style"] = STYLES[style]
-    result = tag_image(result, metadata)
+    result, pnginfo = tag_image(result, metadata)
 
     # Prepare prompts for MongoDB storage, including both the main prompt and the style if provided
     prompts = [{"type": "main", "text": input_prompt}]
@@ -61,7 +61,7 @@ def generate(init_image: "Image.Image", prompt: str, style: str = None, num_infe
 
     # Convert PIL Image
     buffered = BytesIO()
-    result.save(buffered, format="PNG")
+    result.save(buffered, format="PNG", pnginfo=pnginfo)
     result_blob = Binary(buffered.getvalue()) # to bytes for MongoDB storage
     result_base64 = base64.b64encode(buffered.getvalue()).decode() # to base64 for the frontend
 

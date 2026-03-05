@@ -7,9 +7,9 @@ from bson import Binary
 import base64
 from io import BytesIO
 
-from src.user_consts import STYLES
-from src.backend.utils import mongo
-from src.backend.utils.tagger import tag_image
+from user_consts import STYLES
+from backend.utils import mongo
+from backend.utils.tagger import tag_image
 
 INSTAFLOW_MODEL = "XCLIU/instaflow_0_9B_from_sd_1_5"
 PERFLOW_MODEL = "hansyan/perflow-sd15-dreamshaper"
@@ -39,7 +39,7 @@ def generate_instaflow(prompt: str, style: str = None):
     }
 
     if style: metadata["style"] = STYLES[style]
-    result = tag_image(result, metadata)
+    result, pnginfo = tag_image(result, metadata)
 
     # Prepare prompts for MongoDB storage, including both the main prompt and the style if provided
     prompts = [{"type": "main", "text": prompt}]
@@ -47,7 +47,7 @@ def generate_instaflow(prompt: str, style: str = None):
 
     # Convert PIL Image
     buffered = BytesIO()
-    result.save(buffered, format="PNG")
+    result.save(buffered, format="PNG", pnginfo=pnginfo)
     result_blob = Binary(buffered.getvalue())  # to bytes for MongoDB storage
     result_base64 = base64.b64encode(buffered.getvalue()).decode()  # to base64 for the frontend
 
@@ -102,7 +102,7 @@ def generate_perflow(prompt: str, style: str = None):
     }
 
     if style: metadata["style"] = STYLES[style]
-    result = tag_image(result, metadata)
+    result, pnginfo = tag_image(result, metadata)
 
     # Prepare prompts for MongoDB storage, including both the main prompt and the style if provided
     prompts = [{"type": "main", "text": prompt}]
@@ -110,7 +110,7 @@ def generate_perflow(prompt: str, style: str = None):
 
     # Convert PIL Image
     buffered = BytesIO()
-    result.save(buffered, format="PNG")
+    result.save(buffered, format="PNG", pnginfo=pnginfo)
     result_blob = Binary(buffered.getvalue())  # to bytes for MongoDB storage
     result_base64 = base64.b64encode(buffered.getvalue()).decode()  # to base64 for the frontend
 

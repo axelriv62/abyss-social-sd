@@ -7,7 +7,8 @@ import tempfile
 import os
 
 from user_consts import STYLES
-from src.backend.ranking.rank_images import rank_images
+from init_db import check_if_collection_exists_or_create
+from backend.ranking.rank_images import get_top_ranked_images
 from backend.images.text2img import sd_cpu_txt2img_lora
 from backend.prompt.prompt_engineering import enhance_prompt
 from backend.images import sd_cpu_text2img_interpol, sd_cpu_img2img, sd_cpu_inpainting
@@ -146,14 +147,18 @@ def txt2img_interpolation():
         progress_state["value"] = 10
 
         data = request.get_json()
-        original_prompt = data.get('prompt')
+        raw_prompt = data.get('prompt')
         style = data.get('style')
-        interpolation_option = data.get('interpolation_option', '1prompt')
+        interpolation_option = data.get('interpolation_option', 'single_prompt')
 
         # Check if the data is present and correct
-        if not original_prompt:
+        if not raw_prompt:
             return jsonify({"error": "No prompt provided"}), 400
-        enhanced_prompt = enhance_prompt(original_prompt)
+
+        # Prompt separation using '||' as a delimiter for prompt A and prompt B
+        parts = [p.strip() for p in raw_prompt.split('||')]
+        prompt_a = enhance_prompt(parts[0]) if parts[0] else ''
+        prompt_b = enhance_prompt(parts[1]) if len(parts) > 1 and parts[1] else ''
 
         if style and style not in STYLES:
             style = None
@@ -161,7 +166,8 @@ def txt2img_interpolation():
         progress_state["value"] = 40
 
         video_data_uri = sd_cpu_text2img_interpol.generate_video(
-            prompt=enhanced_prompt,
+            prompt_a=prompt_a,
+            prompt_b=prompt_b,
             style=style,
             interpolation_option=interpolation_option,
             num_frames=2,
@@ -347,7 +353,7 @@ def get_ranking_images():
     try:
         data = request.get_json()
         top_n = data.get('top_n')
-        ranked_images = rank_images(top_n=top_n)
+        ranked_images = get_top_ranked_images(top_n=top_n)
         return jsonify({"ranked_images": ranked_images})
 
     except Exception as e:
@@ -355,4 +361,5 @@ def get_ranking_images():
 
 
 if __name__ == '__main__':
+    check_if_collection_exists_or_create()
     app.run(debug=True, port=5005)
