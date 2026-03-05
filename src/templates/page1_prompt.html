@@ -330,8 +330,8 @@
                            oninput="document.getElementById('loraWeightDisplay').textContent = this.value">
                     <div class="range-row"><span>0</span><span>1</span></div>
                 </div></div>
-        </div><button type="submit" class="submit-btn">
-            🚀 Générer 3 images
+        <button type="submit" class="submit-btn">
+            🚀 Générer &amp; sélectionner la meilleure image
         </button>
 
     </form>
@@ -404,7 +404,7 @@
     document.getElementById('promptForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const btn = document.querySelector('.submit-btn');
-        btn.textContent = '⏳ Génération en cours...';
+        btn.textContent = '⏳ Génération en cours (×3) + classement...';
         btn.disabled = true;
 
         const formData = new FormData(e.target);
@@ -417,12 +417,12 @@
                 window.location.href = `/gallery?session_id=${data.session_id}`;
             } else {
                 alert('Erreur : ' + (data.error || 'Inconnue'));
-                btn.textContent = '🚀 Générer 3 images';
+                btn.textContent = '🚀 Générer & sélectionner la meilleure image';
                 btn.disabled = false;
             }
         } catch (err) {
             alert('Erreur réseau : ' + err.message);
-            btn.textContent = '🚀 Générer 3 images';
+            btn.textContent = '🚀 Générer & sélectionner la meilleure image';
             btn.disabled = false;
         }
     });

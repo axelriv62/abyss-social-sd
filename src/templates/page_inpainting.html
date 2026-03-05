@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modifier l'image - Inpainting</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            color: white;
+        }
+
+        /* ── Top bar ─────────────────────────────── */
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 18px 40px;
+            border-bottom: 1px solid rgba(255,255,255,0.07);
+            background: rgba(255,255,255,0.03);
+            backdrop-filter: blur(10px);
+            flex-shrink: 0;
+        }
+        .topbar h1 {
+            font-size: 1.5rem;
+            background: linear-gradient(90deg, #f59e0b, #ef4444);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .topbar .subtitle { font-size: 0.85rem; color: rgba(255,255,255,0.4); }
+        .nav-links { display: flex; gap: 12px; }
+        .nav-links a {
+            color: rgba(255,255,255,0.5);
+            text-decoration: none;
+            font-size: 0.85rem;
+            padding: 6px 14px;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+            transition: all 0.2s;
+        }
+        .nav-links a:hover { color: white; border-color: rgba(255,255,255,0.3); }
+
+        /* ── Main layout: left controls | right canvas+result ── */
+        .workspace {
+            display: grid;
+            grid-template-columns: 360px 1fr;
+            gap: 0;
+            flex: 1;
+            min-height: 0;
+        }
+        @media (max-width: 900px) {
+            .workspace { grid-template-columns: 1fr; }
+        }
+
+        /* ── LEFT — controls panel ───────────────── */
+        .controls-panel {
+            padding: 24px 22px;
+            overflow-y: auto;
+            border-right: 1px solid rgba(255,255,255,0.07);
+            background: rgba(255,255,255,0.02);
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .panel-card {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 16px;
+            padding: 16px;
+        }
+        .panel-card h3 {
+            font-size: 0.82rem;
+            color: rgba(255,255,255,0.65);
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* mask mode tabs */
+        .mask-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+        .mask-tab {
+            flex: 1; padding: 7px; border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.1);
+            background: transparent; color: rgba(255,255,255,0.5);
+            cursor: pointer; font-size: 0.78rem; text-align: center; transition: all 0.2s;
+            user-select: none;
+        }
+        .mask-tab.active { background: rgba(245,158,11,0.2); border-color: #f59e0b; color: white; }
+        .mask-mode-content { display: none; }
+        .mask-mode-content.active { display: block; }
+
+        textarea {
+            width: 100%; padding: 11px 13px;
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 10px; color: white;
+            font-size: 0.88rem; resize: vertical; min-height: 75px; font-family: inherit;
+        }
+        textarea:focus { outline: none; border-color: #f59e0b; }
+        textarea::placeholder { color: rgba(255,255,255,0.3); }
+
+        select {
+            width: 100%;
+            padding: 9px 12px;
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 10px;
+            color: white;
+            font-size: 0.88rem;
+            font-family: inherit;
+            cursor: pointer;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='rgba(255,255,255,0.4)' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            transition: border-color 0.3s;
+        }
+        select:focus { outline: none; border-color: #f59e0b; }
+        select option { background: #1a1a2e; color: white; }
+
+        .info-box {
+            background: rgba(245,158,11,0.1);
+            border: 1px solid rgba(245,158,11,0.2);
+            border-radius: 10px; padding: 10px;
+            font-size: 0.76rem; color: rgba(255,255,255,0.6); line-height: 1.5;
+        }
+        .info-box strong { color: #f59e0b; }
+
+        .field-label {
+            font-size: 0.76rem; color: rgba(255,255,255,0.5);
+            text-transform: uppercase; letter-spacing: 0.5px;
+            margin-bottom: 6px; display: block;
+        }
+
+        input[type="range"] { accent-color: #f59e0b; flex: 1; }
+        .brush-row {
+            display: flex; align-items: center; gap: 10px; margin-top: 8px;
+        }
+        .brush-row label { font-size: 0.76rem; color: rgba(255,255,255,0.5); white-space: nowrap; }
+        .range-val { font-size: 0.76rem; color: #f59e0b; min-width: 28px; }
+
+        .btn {
+            width: 100%; padding: 12px; border-radius: 12px;
+            font-size: 0.92rem; font-weight: 600; cursor: pointer; border: none; transition: all 0.3s;
+        }
+        .btn-generate {
+            background: linear-gradient(135deg, #f59e0b, #ef4444); color: white;
+        }
+        .btn-generate:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(245,158,11,0.4);
+        }
+        .btn-generate:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+        .btn-clear {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.15);
+            color: rgba(255,255,255,0.6); margin-bottom: 8px;
+        }
+        .btn-clear:hover { background: rgba(255,255,255,0.1); }
+
+        /* ── RIGHT — canvas + result stacked ────── */
+        .right-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 0;
+            overflow-y: auto;
+            padding: 24px 28px;
+        }
+
+        /* Canvas section */
+        #canvasSection {
+            margin-bottom: 24px;
+        }
+        .canvas-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .canvas-label { font-size: 0.85rem; color: rgba(255,255,255,0.7); font-weight: 600; }
+        .canvas-tools { display: flex; gap: 8px; }
+        .tool-btn {
+            padding: 5px 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.2);
+            background: transparent;
+            color: rgba(255,255,255,0.6);
+            cursor: pointer;
+            font-size: 0.78rem;
+            transition: all 0.2s;
+        }
+        .tool-btn.active { background: rgba(245,158,11,0.3); border-color: #f59e0b; color: white; }
+        .tool-btn:hover { background: rgba(255,255,255,0.1); }
+
+        #canvasWrapper {
+            position: relative;
+            border-radius: 14px;
+            overflow: hidden;
+            background: #000;
+            cursor: crosshair;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        #baseImage { width: 100%; display: block; }
+        #maskCanvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+
+        /* Result section */
+        .result-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .placeholder {
+            display: flex; flex-direction: column; align-items: center;
+            justify-content: center; gap: 14px;
+            width: 100%; aspect-ratio: 1;
+            border: 2px dashed rgba(255,255,255,0.1);
+            border-radius: 20px; background: rgba(255,255,255,0.02);
+            color: rgba(255,255,255,0.25); text-align: center; padding: 40px;
+        }
+        .placeholder-icon { font-size: 3rem; opacity: 0.4; }
+        .placeholder p { font-size: 0.95rem; line-height: 1.6; }
+        .placeholder small { font-size: 0.78rem; opacity: 0.6; }
+
+        .generating-state {
+            display: none; flex-direction: column; align-items: center; gap: 18px;
+            width: 100%; aspect-ratio: 1;
+            border-radius: 20px; background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.08); justify-content: center;
+        }
+        .spinner {
+            width: 50px; height: 50px;
+            border: 3px solid rgba(245,158,11,0.2);
+            border-top-color: #f59e0b;
+            border-radius: 50%; animation: spin 1s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .generating-state p { color: rgba(255,255,255,0.55); font-size: 0.9rem; }
+
+        .result-image-wrap {
+            display: none; flex-direction: column; align-items: center;
+            gap: 14px; width: 100%;
+        }
+        .result-image-wrap img {
+            width: 100%; border-radius: 16px;
+            border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 16px 48px rgba(0,0,0,0.5); display: block;
+        }
+
+        .best-badge {
+            display: inline-flex; align-items: center; gap: 6px;
+            background: rgba(245,158,11,0.15);
+            border: 1px solid rgba(245,158,11,0.35);
+            color: #f59e0b; padding: 6px 16px; border-radius: 20px; font-size: 0.8rem;
+        }
+
+        .prompt-recap {
+            width: 100%;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 12px; padding: 10px 14px;
+            font-size: 0.8rem; color: rgba(255,255,255,0.55);
+        }
+        .prompt-recap strong { color: rgba(255,255,255,0.85); }
+
+        .result-actions {
+            display: flex; gap: 10px; width: 100%; flex-wrap: wrap;
+        }
+        .action-btn {
+            flex: 1; padding: 11px 16px; border-radius: 12px;
+            font-size: 0.88rem; font-weight: 600; cursor: pointer; border: none;
+            transition: all 0.3s; min-width: 120px; text-align: center;
+        }
+        .action-btn-primary {
+            background: linear-gradient(135deg, #a78bfa, #60a5fa); color: white;
+        }
+        .action-btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(167,139,250,0.35);
+        }
+        .action-btn-secondary {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.2); color: rgba(255,255,255,0.7);
+        }
+        .action-btn-secondary:hover { background: rgba(255,255,255,0.1); color: white; }
+    </style>
+</head>
+<body>
+
+<!-- Top bar -->
+<div class="topbar">
+    <div>
+        <h1>✏️ Modifier l'image</h1>
+        <div class="subtitle">Peignez le masque et décrivez la modification souhaitée</div>
+    </div>
+    <nav class="nav-links">
+        <a href="/post">🖼 Post</a>
+        <a href="/avatar">👤 Avatar</a>
+        <a href="/ranking">🏆 Classement</a>
+    </nav>
+</div>
+
+<div class="workspace">
+
+    <!-- ── LEFT: controls ── -->
+    <div class="controls-panel">
+
+        <!-- Mask mode -->
+        <div class="panel-card">
+            <h3>🎭 Mode de masque</h3>
+            <div class="mask-tabs">
+                <div class="mask-tab active" onclick="switchMaskMode('draw', this)">✏️ Dessin</div>
+                <div class="mask-tab" onclick="switchMaskMode('text', this)">💬 Texte</div>
+            </div>
+
+            <!-- Draw mode options -->
+            <div class="mask-mode-content active" id="mask-draw">
+                <div class="info-box">
+                    <strong>Instructions :</strong> Peignez sur les zones à modifier à droite.
+                    Les zones peintes seront régénérées par l'IA.
+                </div>
+                <div class="brush-row">
+                    <label>Taille :</label>
+                    <input type="range" id="brushSize" min="5" max="80" value="25"
+                           oninput="document.getElementById('brushSizeVal').textContent = this.value">
+                    <span class="range-val" id="brushSizeVal">25</span>
+                </div>
+                <div class="brush-row" style="margin-top:6px">
+                    <label>Opacité :</label>
+                    <input type="range" id="brushOpacity" min="0.1" max="1" step="0.1" value="0.7"
+                           oninput="document.getElementById('opacityVal').textContent = Math.round(this.value*100)+'%'">
+                    <span class="range-val" id="opacityVal">70%</span>
+                </div>
+            </div>
+
+            <!-- Text mode options -->
+            <div class="mask-mode-content" id="mask-text">
+                <textarea id="maskTextPrompt"
+                    placeholder="Décrivez la zone à modifier… Ex : le visage, le fond, les vêtements"></textarea>
+                <small style="color:rgba(255,255,255,0.3); font-size:0.72rem; margin-top:5px; display:block">
+                    Le masque sera généré automatiquement via segmentation
+                </small>
+            </div>
+        </div>
+
+        <!-- Prompt -->
+        <div class="panel-card">
+            <h3>💡 Prompt de modification</h3>
+            <textarea id="inpaintPrompt"
+                placeholder="Décrivez ce que vous voulez à la place… Ex : un ciel étoilé, des fleurs colorées"></textarea>
+            <div style="margin-top:10px">
+                <span class="field-label">🎨 Style <span style="color:rgba(245,158,11,0.7); font-size:0.68rem; margin-left:6px; text-transform:none;">Optionnel</span></span>
+                <select id="styleSelect">
+                    <option value="">— Aucun style —</option>
+                    <option value="anime">Anime</option>
+                    <option value="pixel_art">Pixel Art</option>
+                    <option value="watercolor">Watercolor</option>
+                    <option value="cyberpunk">Cyberpunk</option>
+                    <option value="fantasy">Fantasy</option>
+                    <option value="surrealism">Surrealism</option>
+                    <option value="steampunk">Steampunk</option>
+                    <option value="comic_book">Comic Book</option>
+                    <option value="impressionism">Impressionism</option>
+                    <option value="minimalism">Minimalism</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Actions -->
+        <div class="panel-card">
+            <h3>⚡ Actions</h3>
+            <button class="btn btn-clear" id="btnClear" onclick="clearMask()">🗑️ Effacer le masque</button>
+            <button class="btn btn-generate" id="btnGenerate" onclick="generateInpainting()">
+                🔄 Générer &amp; sélectionner la meilleure (×3)
+            </button>
+        </div>
+
+    </div>
+
+    <!-- ── RIGHT: canvas on top, result below ── -->
+    <div class="right-panel">
+
+        <!-- Canvas (hidden when mask mode = text) -->
+        <div id="canvasSection">
+            <div class="canvas-header">
+                <span class="canvas-label">🖌️ Zone de masque</span>
+                <div class="canvas-tools">
+                    <button class="tool-btn active" id="toolDraw" onclick="setTool('draw')">🖌️ Peindre</button>
+                    <button class="tool-btn" id="toolErase" onclick="setTool('erase')">🧹 Effacer</button>
+                </div>
+            </div>
+            <div id="canvasWrapper">
+                <img id="baseImage" src="" alt="Image de base">
+                <canvas id="maskCanvas"></canvas>
+            </div>
+        </div>
+
+        <!-- Result -->
+        <div class="result-section">
+
+            <!-- Placeholder -->
+            <div class="placeholder" id="placeholder">
+                <div class="placeholder-icon">🖼️</div>
+                <p>L'image modifiée<br>apparaîtra ici</p>
+                <small>Peignez le masque, entrez un prompt<br>puis cliquez sur <em>Générer</em></small>
+            </div>
+
+            <!-- Spinner -->
+            <div class="generating-state" id="generatingState">
+                <div class="spinner"></div>
+                <p>⏳ Génération de 3 variantes + classement…</p>
+            </div>
+
+            <!-- Result image -->
+            <div class="result-image-wrap" id="resultWrap">
+                <span class="best-badge">⭐ Meilleure variante parmi 3 générées</span>
+                <div class="prompt-recap" id="promptRecap" style="display:none">
+                    <strong>Prompt :</strong> <span id="promptRecapText"></span>
+                </div>
+                <img id="resultImg" src="" alt="Image modifiée">
+                <div class="result-actions">
+                    <button class="action-btn action-btn-secondary" onclick="reInpaint()">🔁 Modifier encore</button>
+                    <button class="action-btn action-btn-primary"   onclick="goToPublish()">📤 Publier</button>
+                    <button class="action-btn action-btn-secondary"
+                            style="flex:0; min-width:auto; padding:11px 14px;"
+                            title="Recommencer" onclick="resetResult()">🔄</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    const params    = new URLSearchParams(window.location.search);
+    const sessionId = params.get('session_id');
+    const imgUrl    = decodeURIComponent(params.get('img') || '');
+
+    let currentNewSessionId = null;
+    let currentResultUrl    = null;
+    let maskMode            = 'draw';
+    let currentTool         = 'draw';
+    let isDrawing           = false;
+
+    // ── Canvas setup ──────────────────────────────────────────────
+    const baseImage = document.getElementById('baseImage');
+    const canvas    = document.getElementById('maskCanvas');
+    const ctx       = canvas.getContext('2d');
+
+    baseImage.onload = () => {
+        canvas.width  = baseImage.naturalWidth;
+        canvas.height = baseImage.naturalHeight;
+    };
+    baseImage.src = imgUrl;
+
+    function setTool(tool) {
+        currentTool = tool;
+        document.getElementById('toolDraw').classList.toggle('active', tool === 'draw');
+        document.getElementById('toolErase').classList.toggle('active', tool === 'erase');
+    }
+
+    function switchMaskMode(mode, el) {
+        maskMode = mode;
+        document.querySelectorAll('.mask-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.mask-mode-content').forEach(c => c.classList.remove('active'));
+        el.classList.add('active');
+        document.getElementById('mask-' + mode).classList.add('active');
+
+        // Show/hide canvas section and clear button based on mode
+        const canvasSection = document.getElementById('canvasSection');
+        const btnClear      = document.getElementById('btnClear');
+        if (mode === 'text') {
+            canvasSection.style.display = 'none';
+            btnClear.style.display      = 'none';
+        } else {
+            canvasSection.style.display = 'block';
+            btnClear.style.display      = 'block';
+        }
+    }
+
+    // Mouse
+    canvas.addEventListener('mousedown', e => { isDrawing = true; draw(e); });
+    canvas.addEventListener('mousemove', e => { if (isDrawing) draw(e); });
+    canvas.addEventListener('mouseup',   () => isDrawing = false);
+    canvas.addEventListener('mouseleave',() => isDrawing = false);
+    // Touch
+    canvas.addEventListener('touchstart', e => { e.preventDefault(); isDrawing = true; draw(e.touches[0]); }, { passive: false });
+    canvas.addEventListener('touchmove',  e => { e.preventDefault(); if (isDrawing) draw(e.touches[0]); },  { passive: false });
+    canvas.addEventListener('touchend',   () => isDrawing = false);
+
+    function draw(e) {
+        const rect    = canvas.getBoundingClientRect();
+        const scaleX  = canvas.width  / rect.width;
+        const scaleY  = canvas.height / rect.height;
+        const x       = (e.clientX - rect.left) * scaleX;
+        const y       = (e.clientY - rect.top)  * scaleY;
+        const size    = parseInt(document.getElementById('brushSize').value) * scaleX;
+        const opacity = parseFloat(document.getElementById('brushOpacity').value);
+
+        ctx.globalCompositeOperation = currentTool === 'erase' ? 'destination-out' : 'source-over';
+        ctx.globalAlpha = currentTool === 'erase' ? 1 : opacity;
+        ctx.fillStyle   = 'rgba(255, 100, 50, 0.8)';
+        ctx.beginPath();
+        ctx.arc(x, y, size / 2, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    function clearMask() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+    // ── Panel state helpers ───────────────────────────────────────
+
+    function showPlaceholder() {
+        document.getElementById('placeholder').style.display     = 'flex';
+        document.getElementById('generatingState').style.display = 'none';
+        document.getElementById('resultWrap').style.display      = 'none';
+    }
+
+    function showGenerating() {
+        document.getElementById('placeholder').style.display     = 'none';
+        document.getElementById('generatingState').style.display = 'flex';
+        document.getElementById('resultWrap').style.display      = 'none';
+    }
+
+    function showResult(imageUrl, prompt) {
+        document.getElementById('placeholder').style.display     = 'none';
+        document.getElementById('generatingState').style.display = 'none';
+        document.getElementById('resultImg').src                  = imageUrl;
+        if (prompt) {
+            document.getElementById('promptRecapText').textContent = prompt;
+            document.getElementById('promptRecap').style.display   = 'block';
+        }
+        document.getElementById('resultWrap').style.display = 'flex';
+    }
+
+    function resetResult() {
+        currentNewSessionId = null;
+        currentResultUrl    = null;
+        showPlaceholder();
+    }
+
+    // ── Navigation ────────────────────────────────────────────────
+
+    function reInpaint() {
+        if (!currentNewSessionId || !currentResultUrl) return;
+        window.location.href = `/inpainting?session_id=${currentNewSessionId}&img=${encodeURIComponent(currentResultUrl)}`;
+    }
+
+    function goToPublish() {
+        if (!currentNewSessionId || !currentResultUrl) return;
+        window.location.href = `/publish?session_id=${currentNewSessionId}&img=${encodeURIComponent(currentResultUrl)}`;
+    }
+
+    // ── Generation ────────────────────────────────────────────────
+
+    async function generateInpainting() {
+        const prompt = document.getElementById('inpaintPrompt').value.trim();
+        if (!prompt) return alert('Veuillez entrer un prompt de modification');
+
+        const btn = document.getElementById('btnGenerate');
+        btn.disabled = true;
+        showGenerating();
+
+        const maskBlob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+        const formData = new FormData();
+        formData.append('session_id', sessionId);
+        formData.append('image_url',  imgUrl);
+        formData.append('prompt',     prompt);
+        formData.append('mask',       maskBlob, 'mask.png');
+        formData.append('mask_mode',  maskMode);
+        formData.append('style',      document.getElementById('styleSelect').value);
+        if (maskMode === 'text') {
+            formData.append('mask_text', document.getElementById('maskTextPrompt').value);
+        }
+
+        try {
+            const res  = await fetch('/api/inpaint', { method: 'POST', body: formData });
+            const data = await res.json();
+
+            if (data.session_id) {
+                currentNewSessionId = data.session_id;
+                const sessionRes    = await fetch(`/api/session/${data.session_id}`);
+                const sessionData   = await sessionRes.json();
+                currentResultUrl    = sessionData.images?.[0] || `/api/image/${data.session_id}/0`;
+                showResult(currentResultUrl, prompt);
+            } else {
+                alert('Erreur serveur : ' + (data.error || 'Inconnue'));
+                showPlaceholder();
+            }
+        } catch (err) {
+            alert('Erreur réseau : ' + err.message);
+            showPlaceholder();
+        } finally {
+            btn.disabled    = false;
+            btn.textContent = '🔄 Générer & sélectionner la meilleure (×3)';
+        }
+    }
+
+    // Init
+    showPlaceholder();
+</script>
+</body>
+</html>
+

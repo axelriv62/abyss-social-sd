@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Créer un post</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            color: white;
+        }
+
+        /* ── Top bar ─────────────────────────────── */
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 18px 40px;
+            border-bottom: 1px solid rgba(255,255,255,0.07);
+            background: rgba(255,255,255,0.03);
+            backdrop-filter: blur(10px);
+            flex-shrink: 0;
+        }
+        .topbar h1 {
+            font-size: 1.5rem;
+            background: linear-gradient(90deg, #a78bfa, #60a5fa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .topbar .subtitle {
+            font-size: 0.85rem;
+            color: rgba(255,255,255,0.4);
+        }
+        .nav-links { display: flex; gap: 12px; }
+        .nav-links a {
+            color: rgba(255,255,255,0.5);
+            text-decoration: none;
+            font-size: 0.85rem;
+            padding: 6px 14px;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+            transition: all 0.2s;
+        }
+        .nav-links a:hover { color: white; border-color: rgba(255,255,255,0.3); }
+
+        /* ── Main two-column layout ──────────────── */
+        .workspace {
+            display: grid;
+            grid-template-columns: 420px 1fr;
+            gap: 0;
+            flex: 1;
+            min-height: 0;
+        }
+        @media (max-width: 900px) {
+            .workspace { grid-template-columns: 1fr; }
+        }
+
+        /* ── LEFT — form panel ───────────────────── */
+        .form-panel {
+            padding: 32px 28px;
+            overflow-y: auto;
+            border-right: 1px solid rgba(255,255,255,0.07);
+            background: rgba(255,255,255,0.02);
+        }
+        .section { margin-bottom: 22px; }
+        label {
+            display: block;
+            margin-bottom: 7px;
+            font-weight: 600;
+            font-size: 0.85rem;
+            color: rgba(255,255,255,0.75);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .badge {
+            display: inline-block;
+            background: rgba(167,139,250,0.2);
+            color: #a78bfa;
+            font-size: 0.68rem;
+            padding: 2px 8px;
+            border-radius: 10px;
+            margin-left: 7px;
+            text-transform: none;
+            letter-spacing: 0;
+            font-weight: normal;
+            vertical-align: middle;
+        }
+        textarea {
+            width: 100%;
+            padding: 12px 14px;
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 12px;
+            color: white;
+            font-size: 0.95rem;
+            resize: vertical;
+            min-height: 90px;
+            transition: border-color 0.3s;
+            font-family: inherit;
+        }
+        textarea:focus { outline: none; border-color: #a78bfa; }
+        textarea::placeholder { color: rgba(255,255,255,0.3); }
+
+        .mode-tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+        .mode-tab {
+            flex: 1;
+            padding: 9px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 10px;
+            color: rgba(255,255,255,0.5);
+            cursor: pointer;
+            text-align: center;
+            font-size: 0.82rem;
+            transition: all 0.3s;
+            user-select: none;
+        }
+        .mode-tab.active {
+            background: rgba(167,139,250,0.2);
+            border-color: #a78bfa;
+            color: white;
+        }
+        .mode-content { display: none; }
+        .mode-content.active { display: block; }
+
+        .upload-box {
+            border: 2px dashed rgba(255,255,255,0.2);
+            border-radius: 12px;
+            padding: 18px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative;
+            overflow: hidden;
+        }
+        .upload-box:hover { border-color: #a78bfa; background: rgba(167,139,250,0.05); }
+        .upload-box.has-file { border-color: #60a5fa; background: rgba(96,165,250,0.05); }
+        .upload-box input[type="file"] {
+            position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+        }
+        .upload-icon { font-size: 1.8rem; margin-bottom: 6px; }
+        .upload-label { font-size: 0.82rem; color: rgba(255,255,255,0.5); }
+        .upload-label strong { color: rgba(255,255,255,0.8); display: block; margin-bottom: 3px; }
+        .preview-img { width: 100%; max-height: 110px; object-fit: cover; border-radius: 8px; margin-top: 8px; display: none; }
+
+        .separator {
+            display: flex; align-items: center; margin: 18px 0; gap: 12px;
+            color: rgba(255,255,255,0.3); font-size: 0.82rem;
+        }
+        .separator::before, .separator::after {
+            content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.1);
+        }
+
+        .lora-section {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 22px;
+        }
+        .lora-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        .toggle-btn {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.15);
+            color: white; padding: 4px 12px; border-radius: 20px; cursor: pointer;
+            font-size: 0.78rem; transition: all 0.3s;
+        }
+        .toggle-btn.active { background: rgba(167,139,250,0.3); border-color: #a78bfa; }
+        .lora-content { display: none; }
+        .lora-content.visible { display: block; }
+        .lora-file-box {
+            display: flex; align-items: center; gap: 10px; padding: 10px;
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 10px; cursor: pointer; position: relative; overflow: hidden;
+        }
+        .lora-file-box input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+        .lora-file-box:hover { border-color: #a78bfa; }
+        .lora-icon { font-size: 1.4rem; }
+        .lora-text { font-size: 0.82rem; color: rgba(255,255,255,0.6); }
+        .lora-text strong { color: white; display: block; }
+        input[type="range"] { width: 100%; margin-top: 8px; accent-color: #a78bfa; }
+        .range-row { display: flex; justify-content: space-between; font-size: 0.78rem; color: rgba(255,255,255,0.5); margin-top: 3px; }
+        .lora-weight-display { color: #a78bfa; font-weight: bold; }
+
+        .submit-btn {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #a78bfa, #60a5fa);
+            border: none; border-radius: 14px; color: white;
+            font-size: 1rem; font-weight: 700; cursor: pointer;
+            transition: all 0.3s; letter-spacing: 0.4px;
+        }
+        .submit-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(167,139,250,0.4);
+        }
+        .submit-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+        select {
+            width: 100%;
+            padding: 10px 12px;
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 12px;
+            color: white;
+            font-size: 0.9rem;
+            font-family: inherit;
+            cursor: pointer;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='rgba(255,255,255,0.4)' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            transition: border-color 0.3s;
+        }
+        select:focus { outline: none; border-color: #a78bfa; }
+        select option { background: #1a1a2e; color: white; }
+
+        /* ── RIGHT — result panel ────────────────── */
+        .result-panel {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px 32px;
+            gap: 24px;
+        }
+
+        /* placeholder */
+        .placeholder {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+            width: 100%;
+            max-width: 520px;
+            aspect-ratio: 1;
+            border: 2px dashed rgba(255,255,255,0.1);
+            border-radius: 24px;
+            background: rgba(255,255,255,0.02);
+            color: rgba(255,255,255,0.25);
+            text-align: center;
+            padding: 40px;
+        }
+        .placeholder-icon { font-size: 4rem; opacity: 0.4; }
+        .placeholder p { font-size: 1rem; line-height: 1.6; }
+        .placeholder small { font-size: 0.8rem; opacity: 0.6; }
+
+        /* spinner while generating */
+        .generating-state {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            width: 100%;
+            max-width: 520px;
+            aspect-ratio: 1;
+            border-radius: 24px;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.08);
+            justify-content: center;
+        }
+        .spinner {
+            width: 56px; height: 56px;
+            border: 3px solid rgba(167,139,250,0.2);
+            border-top-color: #a78bfa;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .generating-state p { color: rgba(255,255,255,0.55); font-size: 0.95rem; }
+
+        /* result image */
+        .result-image-wrap {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+            width: 100%;
+            max-width: 520px;
+        }
+        .result-image-wrap img {
+            width: 100%;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            display: block;
+        }
+
+        /* best badge */
+        .best-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(96,165,250,0.15);
+            border: 1px solid rgba(96,165,250,0.3);
+            color: #60a5fa;
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-size: 0.82rem;
+        }
+
+        /* action buttons */
+        .result-actions {
+            display: flex;
+            gap: 12px;
+            width: 100%;
+            max-width: 520px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            flex: 1;
+            padding: 13px 20px;
+            border-radius: 12px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            border: none;
+            transition: all 0.3s;
+            min-width: 140px;
+            text-align: center;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #a78bfa, #60a5fa);
+            color: white;
+        }
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(167,139,250,0.35);
+        }
+        .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+        .btn-secondary {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: rgba(255,255,255,0.7);
+        }
+        .btn-secondary:hover { background: rgba(255,255,255,0.1); color: white; }
+    </style>
+</head>
+<body>
+
+<!-- Top bar -->
+<div class="topbar">
+    <div>
+        <h1>✨ Créer un post</h1>
+        <div class="subtitle">Générez votre contenu avec l'IA</div>
+    </div>
+    <nav class="nav-links">
+        <a href="/post">🖼 Post</a>
+        <a href="/avatar">👤 Avatar</a>
+        <a href="/ranking">🏆 Classement</a>
+    </nav>
+</div>
+
+<!-- Two-column workspace -->
+<div class="workspace">
+
+    <!-- ── LEFT: form ── -->
+    <div class="form-panel">
+        <form id="promptForm" enctype="multipart/form-data">
+
+            <!-- Mode selector -->
+            <div class="section">
+                <label>Mode de création</label>
+                <div class="mode-tabs">
+                    <div class="mode-tab active" data-mode="text" onclick="switchMode('text', this)">
+                        📝 Texte uniquement
+                    </div>
+                    <div class="mode-tab" data-mode="images" onclick="switchMode('images', this)">
+                        🖼️ Avec images
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main prompt -->
+            <div class="section">
+                <label>Prompt principal <span class="badge">Obligatoire</span></label>
+                <textarea name="prompt" id="promptMain"
+                    placeholder="Décrivez l'image souhaitée… Ex : Un coucher de soleil sur la mer, style artistique, couleurs chaudes"
+                    required></textarea>
+            </div>
+
+            <!-- Mode TEXT -->
+            <div id="mode-text" class="mode-content active">
+                <div class="section">
+                    <label>Second prompt <span class="badge">Optionnel</span></label>
+                    <div style="display:flex; gap:8px; margin-bottom:10px;">
+                        <div class="mode-tab active" style="flex:1; padding:6px; font-size:0.78rem;"
+                             id="tab-complementary" onclick="switchPromptType('complementary')">
+                            ➕ Complémentaire
+                        </div>
+                        <div class="mode-tab" style="flex:1; padding:6px; font-size:0.78rem;"
+                             id="tab-negative" onclick="switchPromptType('negative')">
+                            🚫 Négatif
+                        </div>
+                    </div>
+                    <input type="hidden" name="prompt2_type" id="prompt2Type" value="complementary">
+                    <textarea name="prompt2" id="prompt2Field"
+                              placeholder="Prompt complémentaire ou alternatif..."
+                              style="min-height:65px"></textarea>
+                    <p id="prompt2Hint" style="font-size:0.73rem; color:rgba(255,255,255,0.35); margin-top:5px;">
+                        💡 Décrit ce que vous souhaitez <em>ajouter</em> à la génération.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Mode IMAGES -->
+            <div id="mode-images" class="mode-content">
+                <div class="section">
+                    <label>Image de référence <span class="badge">Optionnel</span></label>
+                    <div class="upload-box" id="uploadBox1">
+                        <input type="file" name="image1" accept="image/*"
+                               onchange="previewImage(this, 'preview1', 'uploadBox1')">
+                        <div class="upload-icon">🖼️</div>
+                        <div class="upload-label">
+                            <strong>Image de référence</strong>
+                            Cliquez pour charger
+                        </div>
+                        <img class="preview-img" id="preview1" alt="preview">
+                    </div>
+                </div>
+            </div>
+
+            <div class="separator">Options avancées</div>
+
+            <!-- Style -->
+            <div class="section">
+                <label>🎨 Style <span class="badge">Optionnel</span></label>
+                <select name="style" id="styleSelect">
+                    <option value="">— Aucun style —</option>
+                    <option value="anime">Anime</option>
+                    <option value="pixel_art">Pixel Art</option>
+                    <option value="watercolor">Watercolor</option>
+                    <option value="cyberpunk">Cyberpunk</option>
+                    <option value="fantasy">Fantasy</option>
+                    <option value="surrealism">Surrealism</option>
+                    <option value="steampunk">Steampunk</option>
+                    <option value="comic_book">Comic Book</option>
+                    <option value="impressionism">Impressionism</option>
+                    <option value="minimalism">Minimalism</option>
+                </select>
+            </div>
+
+            <!-- LoRA -->
+            <div class="lora-section">
+                <div class="lora-header">
+                    <label style="margin:0">🧬 LoRA <span class="badge">Optionnel</span></label>
+                    <button type="button" class="toggle-btn" id="loraToggle" onclick="toggleLora()">Activer</button>
+                </div>
+                <div class="lora-content" id="loraContent">
+                    <div class="lora-file-box" id="loraFileBox">
+                        <input type="file" name="lora_file" accept=".safetensors,.pt,.bin,.ckpt"
+                               onchange="onLoraFileChange(this)">
+                        <div class="lora-icon">📦</div>
+                        <div class="lora-text">
+                            <strong id="loraFileName">Choisir un fichier LoRA</strong>
+                            .safetensors
+                        </div>
+                    </div>
+                    <div style="margin-top:13px">
+                        <label style="text-transform:none; font-size:0.82rem;">
+                            Poids LoRA : <span class="lora-weight-display" id="loraWeightDisplay">0.75</span>
+                        </label>
+                        <input type="range" name="lora_weight" id="loraWeight" min="0" max="1" step="0.05" value="0.75"
+                               oninput="document.getElementById('loraWeightDisplay').textContent = this.value">
+                        <div class="range-row"><span>0</span><span>1</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <button type="submit" class="submit-btn" id="submitBtn">
+                🚀 Générer
+            </button>
+
+        </form>
+    </div>
+
+    <!-- ── RIGHT: result ── -->
+    <div class="result-panel">
+
+        <!-- Placeholder (shown before first generation) -->
+        <div class="placeholder" id="placeholder">
+            <div class="placeholder-icon">🎨</div>
+            <p>Votre image générée<br>apparaîtra ici</p>
+            <small>Remplissez le formulaire et cliquez sur<br><em>Générer</em> pour commencer</small>
+        </div>
+
+        <!-- Spinner (shown while generating) -->
+        <div class="generating-state" id="generatingState">
+            <div class="spinner"></div>
+            <p>⏳ Génération de 3 images + classement automatique…</p>
+        </div>
+
+        <!-- Result (shown after generation) -->
+        <div class="result-image-wrap" id="resultWrap">
+            <span class="best-badge" id="bestBadge" style="display:none">
+                ⭐ Meilleure image parmi 3 générées
+            </span>
+            <img id="resultImg" src="" alt="Image générée">
+            <div class="result-actions">
+                <button class="btn btn-secondary" id="btnInpaint" onclick="goToInpainting()">
+                    ✏️ Modifier
+                </button>
+                <button class="btn btn-primary" id="btnPublish" onclick="goToPublish()">
+                    📤 Publier
+                </button>
+                <button class="btn btn-secondary" onclick="resetForm()" style="flex:0; min-width:auto; padding:13px 16px;" title="Nouvelle génération">
+                    🔄
+                </button>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    let currentMode = 'text';
+    let currentSessionId = null;
+    let currentImageUrl = null;
+
+    // ── Form helpers ──────────────────────────────────────────────
+
+    function switchMode(mode, el) {
+        document.querySelectorAll('[data-mode]').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.mode-content').forEach(c => c.classList.remove('active'));
+        el.classList.add('active');
+        document.getElementById('mode-' + mode).classList.add('active');
+        currentMode = mode;
+    }
+
+    function previewImage(input, previewId, boxId) {
+        const file = input.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = e => {
+            const preview = document.getElementById(previewId);
+            preview.src = e.target.result;
+            preview.style.display = 'block';
+            document.getElementById(boxId).classList.add('has-file');
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function toggleLora() {
+        const btn = document.getElementById('loraToggle');
+        const content = document.getElementById('loraContent');
+        btn.classList.toggle('active');
+        content.classList.toggle('visible');
+        btn.textContent = content.classList.contains('visible') ? 'Désactiver' : 'Activer';
+    }
+
+    function switchPromptType(type) {
+        document.getElementById('prompt2Type').value = type;
+        document.getElementById('tab-complementary').classList.toggle('active', type === 'complementary');
+        document.getElementById('tab-negative').classList.toggle('active', type === 'negative');
+        const field = document.getElementById('prompt2Field');
+        const hint  = document.getElementById('prompt2Hint');
+        if (type === 'negative') {
+            field.placeholder = 'Ce que vous ne voulez PAS voir… Ex : flou, déformé, texte, watermark';
+            field.style.borderColor = 'rgba(239,68,68,0.5)';
+            hint.innerHTML = '🚫 Décrit ce que vous souhaitez <em>exclure</em> de la génération.';
+            hint.style.color = 'rgba(239,68,68,0.6)';
+        } else {
+            field.placeholder = 'Prompt complémentaire ou alternatif...';
+            field.style.borderColor = 'rgba(255,255,255,0.15)';
+            hint.innerHTML = '💡 Décrit ce que vous souhaitez <em>ajouter</em> à la génération.';
+            hint.style.color = 'rgba(255,255,255,0.35)';
+        }
+    }
+
+    function onLoraFileChange(input) {
+        document.getElementById('loraFileName').textContent = input.files[0]?.name || 'Choisir un fichier LoRA';
+        document.getElementById('loraFileBox').style.borderColor = '#a78bfa';
+    }
+
+    // ── Panel state helpers ───────────────────────────────────────
+
+    function showPlaceholder() {
+        document.getElementById('placeholder').style.display = 'flex';
+        document.getElementById('generatingState').style.display = 'none';
+        document.getElementById('resultWrap').style.display = 'none';
+    }
+
+    function showGenerating() {
+        document.getElementById('placeholder').style.display = 'none';
+        document.getElementById('generatingState').style.display = 'flex';
+        document.getElementById('resultWrap').style.display = 'none';
+    }
+
+    function showResult(imageUrl, prompt, isBest) {
+        document.getElementById('placeholder').style.display = 'none';
+        document.getElementById('generatingState').style.display = 'none';
+
+        document.getElementById('resultImg').src = imageUrl;
+        document.getElementById('bestBadge').style.display = isBest ? 'inline-flex' : 'none';
+
+        document.getElementById('resultWrap').style.display = 'flex';
+    }
+
+    function resetForm() {
+        currentSessionId = null;
+        currentImageUrl  = null;
+        document.querySelector('.submit-btn').disabled = false;
+        document.querySelector('.submit-btn').textContent = '🚀 Générer';
+        showPlaceholder();
+    }
+
+    // ── Navigation ────────────────────────────────────────────────
+
+    function goToInpainting() {
+        if (!currentSessionId || !currentImageUrl) return;
+        const imgUrl = encodeURIComponent(currentImageUrl);
+        window.location.href = `/inpainting?session_id=${currentSessionId}&img=${imgUrl}&gen=1`;
+    }
+
+    function goToPublish() {
+        if (!currentSessionId || !currentImageUrl) return;
+        const imgUrl = encodeURIComponent(currentImageUrl);
+        window.location.href = `/publish?session_id=${currentSessionId}&img=${imgUrl}`;
+    }
+
+    // ── Form submit ───────────────────────────────────────────────
+
+    document.getElementById('promptForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('submitBtn');
+        btn.disabled = true;
+        showGenerating();
+
+        const formData = new FormData(e.target);
+        formData.append('mode', currentMode);
+
+        try {
+            const res  = await fetch('/api/generate', { method: 'POST', body: formData });
+            const data = await res.json();
+
+            if (data.session_id) {
+                currentSessionId = data.session_id;
+
+                // Fetch the session to get image URL + prompt
+                const sessionRes  = await fetch(`/api/session/${data.session_id}`);
+                const sessionData = await sessionRes.json();
+
+                currentImageUrl = sessionData.images?.[0] || `/api/image/${data.session_id}/0`;
+                const prompt    = sessionData.prompt || '';
+                const isBest    = (sessionData.images?.length === 1);
+
+                showResult(currentImageUrl, prompt, isBest);
+            } else {
+                alert('Erreur : ' + (data.error || 'Inconnue'));
+                showPlaceholder();
+            }
+        } catch (err) {
+            alert('Erreur réseau : ' + err.message);
+            showPlaceholder();
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '🚀 Générer & sélectionner la meilleure image';
+        }
+    });
+
+    // Init
+    showPlaceholder();
+</script>
+</body>
+</html>
+
