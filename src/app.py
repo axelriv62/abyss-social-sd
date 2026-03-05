@@ -51,6 +51,7 @@ def txt2img():
         # Get the cached image if it exists
         cached = get_cached_image(original_prompt, style, model, "txt2img")
         if cached:
+            set_progress(100)
             return jsonify({"generated_image": cached, "from_cache": True})
 
 
@@ -104,6 +105,7 @@ def txt2img_lora():
         # Get the cached image if it exists
         cached = get_cached_image(original_prompt, style, "lcm", "txt2img-lora")
         if cached:
+            set_progress(100)
             return jsonify({"generated_image": cached, "from_cache": True})
 
         result = sd_cpu_txt2img_lora.generate(
@@ -220,6 +222,7 @@ def img2img():
         # Get the cached image if it exists
         cached = get_cached_image(original_prompt, style, "lcm", "img2img")
         if cached:
+            set_progress(100)
             return jsonify({"generated_image": cached, "from_cache": True})
 
         # Generate image using the img2img pipeline
@@ -270,6 +273,7 @@ def inpainting():
         # Get the cached image if it exists
         cached = get_cached_image(original_prompt, style, "CIDAS/clipseg-rd64-refined", "inpainting")
         if cached:
+            set_progress(100)
             return jsonify({"generated_image": cached[0], "from_cache": True})
 
         # Handle two cases: mask prompt (text) or mask image (drawing)

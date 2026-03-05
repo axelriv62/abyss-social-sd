@@ -41,7 +41,7 @@ def generate(init_image: "Image.Image", prompt: str, originalprompt : str, style
     result = img_to_img_pipeline(
         image=init_image,
         prompt=prompt,
-        inference_steps=num_inference_steps,
+        num_inference_steps=num_inference_steps,
         guidance_scale=guidance_scale,
         strength=strength,
         callback_on_step_end=callback
