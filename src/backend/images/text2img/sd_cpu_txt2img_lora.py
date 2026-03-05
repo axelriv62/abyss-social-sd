@@ -8,8 +8,8 @@ from fastsdcpu.models.lcmdiffusion_setting  import (
     LCMLora,
 )
 
-from src.backend.utils import mongo
-from src.user_consts import STYLES
+from backend.utils import mongo
+from user_consts import STYLES
 from fastsdcpu.pipelines.lcm.text_to_image import LCMTextToImage
 import os
 
@@ -23,7 +23,7 @@ from fastsdcpu.lora import (
 from safetensors.torch import load_file
 import os
 
-from src.backend.utils.tagger import tag_image
+from backend.utils.tagger import tag_image
 
 # -------------------------------------------------------
 # 1) Example with 3D rendering (STYLE)

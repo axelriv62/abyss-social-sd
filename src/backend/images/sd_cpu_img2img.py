@@ -5,9 +5,9 @@ from fastsdcpu.pipelines.lcm import get_lcm_model_pipeline, get_image_to_image_p
 from PIL import Image
 
 
-from src.user_consts import STYLES
-from src.backend.utils import mongo
-from src.backend.utils.tagger import tag_image
+from user_consts import STYLES
+from backend.utils import mongo
+from backend.utils.tagger import tag_image
 
 
 def generate(init_image: "Image.Image", prompt: str, style: str = None, num_inference_steps: int = 4,

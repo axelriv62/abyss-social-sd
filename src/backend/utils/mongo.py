@@ -80,8 +80,11 @@ def add_image(image_blob: Binary,
     if cluster is not None:
         analysis["cluster"] = cluster
 
-    #Auto-compute embedding if not provided
-    computed_embedding = compute_embedding_from_blob(image_blob)
+    # Auto-compute embedding only if not provided
+    if embedding is not None:
+        computed_embedding = embedding
+    else:
+        computed_embedding = compute_embedding_from_blob(image_blob)
 
     # Construct the document to be inserted
     document = {
@@ -128,8 +131,8 @@ def get_all_images(by_rank: bool = False, rank: int = None) -> List[Dict[str, An
     if by_rank and rank is not None:
         query_filter["analysis.ranking"] = {"$lte": rank, "$gte": 1}
 
-    # Retrieve documents from the collection, sorted by generated_at in descending order
-    images = list(collection.find(query_filter).sort("generated_at", -1))
+    # Retrieve documents from the collection
+    images = list(collection.find(query_filter))
 
     for image in images:
         image["_id"] = str(image["_id"])

@@ -8,8 +8,8 @@ from torchvision import transforms
 from torchvision.transforms import functional as TF
 import torch
 import open_clip
-from src.backend.ranking.simulacra_fit_linear_model import AestheticMeanPredictionLinearModel
-from src.backend.utils import mongo
+from backend.ranking.simulacra_fit_linear_model import AestheticMeanPredictionLinearModel
+from backend.utils import mongo
 
 device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
 

@@ -1,13 +1,19 @@
 import base64
 import os
 import tempfile
-
+import time
+from bson import Binary
 import numpy as np
 import torch
 from moviepy.editor import ImageSequenceClip
+from io import BytesIO
+from PIL import Image
+import imageio
 
 from fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
-from src.backend.utils.tagger import tag_image
+from backend.utils.tagger import add_watermark, add_metadata
+from backend.utils import mongo
+from user_consts import STYLES
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -51,23 +57,60 @@ def _make_latent(pipe, seed: int, height: int = 512, width: int = 512) -> torch.
     return torch.randn((1, channels, h, w), generator=generator)
 
 
-def _images_to_data_uri_mp4(frames_rgb, fps: int = 8) -> str:
-    clip = ImageSequenceClip(frames_rgb, fps=fps)
+def _images_to_data_uri_mp4(frames_rgb, metadata: dict, fps: int = 8) -> str:
+    """
+    Convert a list of RGB frames (numpy arrays) into an MP4 video, encode it as a data URI,
+    and store the video in MongoDB with the provided metadata.
+
+    :param frames_rgb: List of frames as RGB numpy arrays (shape: HxWx3, dtype: uint8)
+    :param metadata: Dictionary containing metadata about the video generation (prompts, pipeline, model, etc.)
+
+    :param fps: Frames per second for the output video (default: 8)
+    :return:
+    """
+
+    # Apply watermark to each frame
+    watermarked_frames = []
+    for frame in frames_rgb:
+        pil_frame = Image.fromarray(frame)
+        watermarked_frame = add_watermark(pil_frame)
+        watermarked_frames.append(np.array(watermarked_frame))
+
+    # Write to a temp file (ffmpeg requires a real path, not BytesIO)
     with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp:
-        out_path = tmp.name
-    clip.write_videofile(out_path, codec="libx264", audio=False, verbose=False, logger=None)
-    with open(out_path, "rb") as f:
-        b64 = base64.b64encode(f.read()).decode("utf-8")
+        tmp_path = tmp.name
+
     try:
-        os.remove(out_path)
-    except OSError:
-        pass
-    return "data:video/mp4;base64," + b64
+        with imageio.get_writer(tmp_path, format='mp4', fps=fps) as writer:
+            for frame in watermarked_frames:
+                writer.append_data(frame)
+
+        with open(tmp_path, "rb") as f:
+            mp4_bytes = f.read()
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+
+    # Encode video for MongoDB storage and for frontend
+    b64 = base64.b64encode(mp4_bytes).decode('utf-8')
+    binary = Binary(mp4_bytes)
+
+    # Store the video in MongoDB with metadata
+    mongo.add_image(
+        image_blob=binary,
+        prompts=metadata["prompts"],
+        pipeline=metadata["pipeline"],
+        model=metadata["model"],
+        fps=fps,
+        embedding=[0.0] # Placeholder because MP4 blobs can't be embedded as images
+    )
+
+    return f"data:video/mp4;base64,{b64}"
 
 
 # ── Génération ────────────────────────────────────────────────────────────────
 
-def generate_video(prompt_a: str, prompt_b: str = "",
+def generate_video(prompt_a: str, prompt_b: str = "", style: str = None,
                    interpolation_option: str = "single_prompt",
                    num_frames: int = 12, num_inference_steps: int = 4,
                    guidance_scale: float = 1.0, fps: int = 8,
@@ -82,6 +125,14 @@ def generate_video(prompt_a: str, prompt_b: str = "",
     """
     pipe = get_lcm_model_pipeline()
     frames = []
+
+    # Store the original prompt for MongoDB storage before appending the style
+    input_prompt_a = prompt_a
+    input_prompt_b = prompt_b
+    if style:
+        prompt_a = f"{prompt_a}, style: {STYLES[style]}"
+
+    prompts = [{"type": "main", "text": input_prompt_a}]
 
     # ── Pré-calcul pour double_prompt ─────────────────────────────────────────
     if interpolation_option == "double_prompt" and prompt_b:
@@ -117,6 +168,7 @@ def generate_video(prompt_a: str, prompt_b: str = "",
                 guidance_scale=guidance_scale,
                 generator=gen,
             ).images[0]
+            prompts.append({"type": "negative", "text": negative})
 
         # ── double_prompt : SLERP embeddings + SLERP latent ───────────────────
         elif interpolation_option == "double_prompt":
@@ -139,6 +191,8 @@ def generate_video(prompt_a: str, prompt_b: str = "",
                     num_inference_steps=num_inference_steps,
                     guidance_scale=guidance_scale,
                 ).images[0]
+
+                prompts.append({"type": "main", "text": input_prompt_b})
             else:
                 out = pipe(
                     prompt=prompt_a,
@@ -153,15 +207,22 @@ def generate_video(prompt_a: str, prompt_b: str = "",
                 guidance_scale=guidance_scale,
             ).images[0]
 
+        # Tag the generated image with watermark and metadata
         metadata = {
             "pipeline": "text2img-interpolation",
+            "model": "lcm",
             "prompt_a": prompt_a,
             "prompt_b": prompt_b,
             "interpolation_option": interpolation_option,
             "alpha": round(alpha, 3),
         }
-        out = tag_image(out, metadata)
+
+        if style:
+            metadata["style"] = STYLES[style]
+            prompts.append({"type": "style", "text": STYLES[style]})
+
+        metadata["prompts"] = prompts
 
         frames.append(np.array(out.convert("RGB"), dtype=np.uint8))
 
-    return _images_to_data_uri_mp4(frames, fps=fps)
+    return _images_to_data_uri_mp4(frames, metadata, fps=fps)
