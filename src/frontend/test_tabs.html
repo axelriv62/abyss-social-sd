@@ -410,21 +410,54 @@ button:disabled,button[disabled]{
             <div x-show="activeTab === 5"> 
 
                 <!-- Interpolation Options -->
-                <div>
-                    <label class="block text-gray-700">Interpolation Option:</label>
-                    <input type="radio" name="interpolation_option" value="pos_neg" id="pos_neg_radio" checked onclick="toggleMaskOption('prompt')">
-                    <label for="pos_neg_radio">Positive/Negative</label>
-                    <input type="radio" name="interpolation_option" value="single_prompt" id="single_prompt_radio" onclick="toggleMaskOption('draw')">
-                    <label for="single_prompt_radio">Single prompt</label>
-                    <input type="radio" name="interpolation_option" value="double_prompt" id="double_prompt_radio" onclick="toggleMaskOption('draw')">
-                    <label for="double_prompt_radio">Double prompt</label>
+                <div class="mb-4">
+                    <label class="block text-gray-700 font-semibold mb-1">Interpolation Option:</label>
+                    <div class="flex gap-6">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" name="interpolation_option" value="single_prompt" id="single_prompt_radio" checked onchange="toggleInterpolationFields()">
+                            Single prompt
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" name="interpolation_option" value="pos_neg" id="pos_neg_radio" onchange="toggleInterpolationFields()">
+                            Positive / Negative
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" name="interpolation_option" value="double_prompt" id="double_prompt_radio" onchange="toggleInterpolationFields()">
+                            Double prompt
+                        </label>
+                    </div>
                 </div>
 
                 <form id="interpolation-form" class="space-y-4">
 
-                    <div>
-                        <label for="prompt" class="block text-gray-700">Prompt:</label>
-                        <input type="text" id="prompt_interpolation" name="prompt" class="w-full p-2 border border-gray-300 rounded" placeholder="Describe what you want to generate">
+                    <!-- single_prompt -->
+                    <div id="interp_single_section">
+                        <label class="block text-gray-700">Prompt:</label>
+                        <input type="text" id="prompt_interpolation" class="w-full p-2 border border-gray-300 rounded" placeholder="Describe what you want to generate">
+                    </div>
+
+                    <!-- pos_neg -->
+                    <div id="interp_posneg_section" style="display:none;">
+                        <div class="mb-2">
+                            <label class="block text-gray-700">Positive Prompt:</label>
+                            <input type="text" id="prompt_interpolation_pos" class="w-full p-2 border border-gray-300 rounded" placeholder="What you want in the image">
+                        </div>
+                        <div>
+                            <label class="block text-gray-700">Negative Prompt:</label>
+                            <input type="text" id="prompt_interpolation_neg" class="w-full p-2 border border-gray-300 rounded" placeholder="What you want to exclude">
+                        </div>
+                    </div>
+
+                    <!-- double_prompt -->
+                    <div id="interp_double_section" style="display:none;">
+                        <div class="mb-2">
+                            <label class="block text-gray-700">Prompt 1 (start):</label>
+                            <input type="text" id="prompt_interpolation_a" class="w-full p-2 border border-gray-300 rounded" placeholder="First scene / subject">
+                        </div>
+                        <div>
+                            <label class="block text-gray-700">Prompt 2 (end):</label>
+                            <input type="text" id="prompt_interpolation_b" class="w-full p-2 border border-gray-300 rounded" placeholder="Second scene / subject">
+                        </div>
                     </div>
 
                     <!-- Style Selection Dropdown -->
@@ -838,22 +871,44 @@ button:disabled,button[disabled]{
     // ==================================================================================
     // Interpolation
 
+    function toggleInterpolationFields() {
+        const option = document.querySelector('input[name="interpolation_option"]:checked').value;
+        document.getElementById('interp_single_section').style.display  = option === 'single_prompt' ? 'block' : 'none';
+        document.getElementById('interp_posneg_section').style.display  = option === 'pos_neg'       ? 'block' : 'none';
+        document.getElementById('interp_double_section').style.display  = option === 'double_prompt' ? 'block' : 'none';
+    }
+
     document.getElementById('interpolation-form').addEventListener('submit', async function(e) {
         e.preventDefault();
 
         var button_interpolation = document.querySelector('button[id="submit-button_interpolation"]')            
-        button_interpolation.disabled=true;
-        var textbox_interpolation = document.querySelector('input[id="prompt_interpolation"]')
-        textbox_interpolation.disabled=true;
+        button_interpolation.disabled = true;
 
         document.getElementById('myProgress_interpolation').classList.remove('hidden');
         move("myBar_interpolation");
 
-        const prompt = document.getElementById('prompt_interpolation').value;
+        const interpolationOption = document.querySelector('input[name="interpolation_option"]:checked').value;
         const style = document.getElementById('style_interpolation').value;
 
-        const interpolationOption = document.querySelector('input[name="interpolation_option"]:checked').value;
-        console.log(interpolationOption)
+        let prompt;
+        if (interpolationOption === 'single_prompt') {
+            prompt = document.getElementById('prompt_interpolation').value;
+            document.getElementById('prompt_interpolation').disabled = true;
+        } else if (interpolationOption === 'pos_neg') {
+            const pos = document.getElementById('prompt_interpolation_pos').value;
+            const neg = document.getElementById('prompt_interpolation_neg').value;
+            prompt = pos + ' || ' + neg;
+            document.getElementById('prompt_interpolation_pos').disabled = true;
+            document.getElementById('prompt_interpolation_neg').disabled = true;
+        } else if (interpolationOption === 'double_prompt') {
+            const a = document.getElementById('prompt_interpolation_a').value;
+            const b = document.getElementById('prompt_interpolation_b').value;
+            prompt = a + ' || ' + b;
+            document.getElementById('prompt_interpolation_a').disabled = true;
+            document.getElementById('prompt_interpolation_b').disabled = true;
+        }
+
+        console.log('interpolation_option:', interpolationOption, '| prompt:', prompt);
 
         const response = await fetch('http://127.0.0.1:5005/generate/text_to_image_interpolation', {
             method: 'POST',
@@ -870,12 +925,10 @@ button:disabled,button[disabled]{
         if (response.ok) {
             console.log("!!!")
             document.getElementById('output_interpolation').classList.remove('hidden');
-            //console.log(data.generated_video)
             encoded = data.generated_video.replace(/[']/g, "")
             if (encoded.charAt(0) == "'" && encoded.charAt(encoded.length-1) == "'") {
                 encoded = data.generated_video.replace(/[']/g, "")
             }
-            //console.log(encoded)
 
             const div2 = document.querySelector("div[id='theater_interpolation']");
             const video2 = document.querySelector("video[id='video_interpolation']");
