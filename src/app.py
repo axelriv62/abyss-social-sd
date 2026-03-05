@@ -383,7 +383,7 @@ def publish_page():
     return render_template("page4_publish.html")
 
 
-# ─── API GENERATE (appelée par page1_prompt.html) ────────────────────────────
+# ─── API GENERATE ────────────────────────────
 
 @app.route('/api/generate', methods=['POST'])
 def api_generate():
@@ -464,7 +464,7 @@ def api_generate():
         return jsonify({"error": str(e)}), 500
 
 
-# ─── API SESSION (appelée par page2_gallery.html) ────────────────────────────
+# ─── API SESSION ────────────────────────────
 
 @app.route('/api/session/<session_id>', methods=['GET'])
 def api_session(session_id):
@@ -478,7 +478,7 @@ def api_session(session_id):
     })
 
 
-# ─── API IMAGE (sert les images générées) ────────────────────────────────────
+# ─── API IMAGE ────────────────────────────────────
 
 @app.route('/api/image/<session_id>/<int:index>', methods=['GET'])
 def api_image(session_id, index):
@@ -493,7 +493,7 @@ def api_image(session_id, index):
     return Response(img_bytes, mimetype='image/png')
 
 
-# ─── API INPAINT (appelée par page3_inpainting.html) ─────────────────────────
+# ─── API INPAINT ─────────────────────────
 
 @app.route('/api/inpaint', methods=['POST'])
 def api_inpaint():
@@ -556,15 +556,14 @@ def api_inpaint():
         return jsonify({"error": str(e)}), 500
 
 
-# ─── API PUBLISH (appelée par page4_publish.html) ────────────────────────────
+# ─── API PUBLISH ────────────────────────────
 
 @app.route('/api/publish', methods=['POST'])
 def api_publish():
     """Reçoit les données de publication et simule la publication."""
     try:
         data = request.get_json()
-        # Ici : intégrer l'API Instagram ou sauvegarder en base
-        # Pour l'instant on simule un succès
+        #TODO: sauvegarder en base (pour l'instant on simule un succès)
         print(f"[PUBLISH] user={data.get('username')} | caption={data.get('caption')[:30]}...")
         return jsonify({"success": True})
     except Exception as e:
