@@ -5,6 +5,8 @@ from io import BytesIO
 from PIL import Image
 import tempfile
 import os
+import uuid
+
 
 from user_consts import STYLES
 from init_db import check_if_collection_exists_or_create
@@ -16,10 +18,12 @@ from backend.images.text2img import sd_cpu_txt2img
 from backend.utils.tagger import tag_image
 from backend.images.lora_finetuning import lora_finetuning
 
-
-app = Flask(__name__)
+import os as _os
+app = Flask(__name__, template_folder=_os.path.join(_os.path.dirname(__file__), "templates"))
+app.secret_key = 'SECRET_KEY'
 CORS(app)
-
+# Stockage des sessions de génération en mémoire
+sessions_store = {}
 # Global variable to track progress
 progress_state = {"value": 0}
 
@@ -359,21 +363,213 @@ def get_ranking_images():
     except Exception as e:
         return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
 
-@app.route('/publish/prompt', methods=['GET'])
+# ─── PAGES HTML ──────────────────────────────────────────────────────────────
+
+@app.route('/')
+@app.route('/create')
 def prompt_publish():
     return render_template("page1_prompt.html")
 
-@app.route('/publish/gallery', methods=['GET'])
+@app.route('/gallery')
 def gallery_publish():
     return render_template("page2_gallery.html")
 
-@app.route('/publish/inpainting', methods=['GET'])
+@app.route('/inpainting')
 def inpainting_publish():
     return render_template("page3_inpainting.html")
 
-@app.route('/publish', methods=['GET'])
-def publish():
+@app.route('/publish')
+def publish_page():
     return render_template("page4_publish.html")
+
+
+# ─── API GENERATE (appelée par page1_prompt.html) ────────────────────────────
+
+@app.route('/api/generate', methods=['POST'])
+def api_generate():
+    """
+    Reçoit le formulaire de page1_prompt.html,
+    génère 3 images et retourne un session_id.
+    """
+    try:
+        prompt = request.form.get('prompt', '')
+        prompt2 = request.form.get('prompt2', '')
+        prompt2_type = request.form.get('prompt2_type', 'complementary')
+        mode = request.form.get('mode', 'text')
+        lora_weight = float(request.form.get('lora_weight', 0.75))
+
+        if not prompt:
+            return jsonify({"error": "Prompt manquant"}), 400
+
+        # Construction du prompt final
+        enhanced = enhance_prompt(prompt)
+        negative_prompt = None
+
+        if prompt2:
+            if prompt2_type == 'negative':
+                negative_prompt = prompt2
+            else:
+                enhanced = enhanced + ", " + prompt2
+
+        # Gestion LoRA
+        lora_file = request.files.get('lora_file')
+        tmp_lora_path = None
+        if lora_file and lora_file.filename:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(lora_file.filename)[1]) as tmp:
+                lora_file.save(tmp.name)
+                tmp_lora_path = tmp.name
+
+        # Gestion image de référence (mode images)
+        image_ref = None
+        if mode == 'images':
+            img_file = request.files.get('image1')
+            if img_file:
+                image_ref = Image.open(img_file.stream).convert("RGB")
+
+        # Génération de 3 images
+        generated_images = []
+        for _ in range(3):
+            if tmp_lora_path:
+                img_b64 = txt2img_lora_generate(
+                    prompt=enhanced,
+                    safetensor=tmp_lora_path,
+                    weight=lora_weight
+                )
+            elif image_ref:
+                img_b64 = img2img_generate(
+                    init_image=image_ref,
+                    prompt=enhanced
+                )
+            else:
+                img_b64 = generate_instaflow(
+                    prompt=enhanced
+                )
+            generated_images.append(img_b64)
+
+        # Nettoyage fichier LoRA temporaire
+        if tmp_lora_path and os.path.exists(tmp_lora_path):
+            os.remove(tmp_lora_path)
+
+        # Sauvegarde session
+        session_id = str(uuid.uuid4())
+        sessions_store[session_id] = {
+            "prompt": prompt,
+            "images": [f"/api/image/{session_id}/{i}" for i in range(len(generated_images))],
+            "images_data": generated_images,  # base64
+        }
+
+        return jsonify({"session_id": session_id})
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ─── API SESSION (appelée par page2_gallery.html) ────────────────────────────
+
+@app.route('/api/session/<session_id>', methods=['GET'])
+def api_session(session_id):
+    """Retourne les données d'une session (prompt + URLs des images)."""
+    data = sessions_store.get(session_id)
+    if not data:
+        return jsonify({"error": "Session introuvable"}), 404
+    return jsonify({
+        "prompt": data["prompt"],
+        "images": data["images"]
+    })
+
+
+# ─── API IMAGE (sert les images générées) ────────────────────────────────────
+
+@app.route('/api/image/<session_id>/<int:index>', methods=['GET'])
+def api_image(session_id, index):
+    """Retourne une image générée (base64 → PNG)."""
+    from flask import Response
+    data = sessions_store.get(session_id)
+    if not data or index >= len(data["images_data"]):
+        return jsonify({"error": "Image introuvable"}), 404
+
+    img_b64 = data["images_data"][index]
+    img_bytes = base64.b64decode(img_b64)
+    return Response(img_bytes, mimetype='image/png')
+
+
+# ─── API INPAINT (appelée par page3_inpainting.html) ─────────────────────────
+
+@app.route('/api/inpaint', methods=['POST'])
+def api_inpaint():
+    """
+    Reçoit l'image, le masque dessiné et le prompt de modification,
+    génère 3 nouvelles images et retourne un nouveau session_id.
+    """
+    try:
+        session_id = request.form.get('session_id')
+        image_url = request.form.get('image_url', '')
+        prompt = request.form.get('prompt', '')
+        mask_mode = request.form.get('mask_mode', 'draw')
+        mask_text = request.form.get('mask_text', '')
+
+        if not prompt:
+            return jsonify({"error": "Prompt manquant"}), 400
+
+        # Récupération de l'image source depuis la session
+        # L'URL est de la forme /api/image/<session_id>/<index>
+        parts = image_url.strip('/').split('/')
+        src_session_id = parts[2] if len(parts) >= 4 else session_id
+        img_index = int(parts[3]) if len(parts) >= 4 else 0
+
+        src_data = sessions_store.get(src_session_id)
+        if not src_data:
+            return jsonify({"error": "Session source introuvable"}), 404
+
+        img_b64 = src_data["images_data"][img_index]
+        init_image = Image.open(BytesIO(base64.b64decode(img_b64))).convert("RGB")
+
+        # Récupération du masque
+        mask_file = request.files.get('mask')
+        mask_image = None
+        if mask_file:
+            mask_image = Image.open(mask_file.stream).convert("RGB")
+
+        enhanced_prompt = enhance_prompt(prompt)
+
+        # Génération inpainting
+        generated_images = []
+        for _ in range(3):
+            result_b64, _ = inpainting_generate(
+                init_image=init_image,
+                mask=mask_image,
+                prompt=enhanced_prompt
+            )
+            generated_images.append(result_b64)
+
+        # Nouvelle session
+        new_session_id = str(uuid.uuid4())
+        sessions_store[new_session_id] = {
+            "prompt": prompt,
+            "images": [f"/api/image/{new_session_id}/{i}" for i in range(len(generated_images))],
+            "images_data": generated_images,
+        }
+
+        return jsonify({"session_id": new_session_id})
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ─── API PUBLISH (appelée par page4_publish.html) ────────────────────────────
+
+@app.route('/api/publish', methods=['POST'])
+def api_publish():
+    """Reçoit les données de publication et simule la publication."""
+    try:
+        data = request.get_json()
+        # Ici : intégrer l'API Instagram ou sauvegarder en base
+        # Pour l'instant on simule un succès
+        print(f"[PUBLISH] user={data.get('username')} | caption={data.get('caption')[:30]}...")
+        return jsonify({"success": True})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
 
 if __name__ == '__main__':
     check_if_collection_exists_or_create()
