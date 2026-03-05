@@ -15,7 +15,7 @@ from backend.images import sd_cpu_text2img_interpol, sd_cpu_img2img, sd_cpu_inpa
 from backend.images.text2img import sd_cpu_txt2img
 from backend.utils.tagger import tag_image
 from backend.images.lora_finetuning import lora_finetuning
-from backend.utils.cache import get_cached_image
+from backend.utils.cache import get_cached_image, get_cached_inpainting, get_cached_interpolation
 from backend.utils.progressbar import set_progress
 from backend.utils.progressbar import get_progress as get_progress_value
 
@@ -49,7 +49,11 @@ def txt2img():
         enhanced_prompt = enhance_prompt(original_prompt)
 
         # Get the cached image if it exists
-        cached = get_cached_image(original_prompt, style, model, "txt2img")
+        if style:
+            enhanced_style = STYLES[style]
+        else:
+            enhanced_style = style
+        cached = get_cached_image(original_prompt, enhanced_style, model, "txt2img")
         if cached:
             set_progress(100)
             return jsonify({"generated_image": cached, "from_cache": True})
@@ -103,7 +107,11 @@ def txt2img_lora():
             tmp_path = tmp.name
 
         # Get the cached image if it exists
-        cached = get_cached_image(original_prompt, style, "lcm", "txt2img-lora")
+        if style:
+            enhanced_style = STYLES[style]
+        else:
+            enhanced_style = style
+        cached = get_cached_image(original_prompt, enhanced_style, "lcm", "txt2img-lora")
         if cached:
             set_progress(100)
             return jsonify({"generated_image": cached, "from_cache": True})
@@ -164,10 +172,22 @@ def txt2img_interpolation():
         if style and style not in STYLES:
             style = None
 
+        style_text = STYLES[style] if style else None
+
+        cached_b64 = get_cached_interpolation(
+            prompt=raw_prompt,
+            style_text=style_text,
+            fps=1
+        )
+
+        if cached_b64:
+            set_progress(100)
+            return jsonify({"generated_video": "data:video/mp4;base64," + cached_b64, "from_cache": True})
+
         video_data_uri = sd_cpu_text2img_interpol.generate_video(
+            originalprompt=raw_prompt,
             prompt_a=prompt_a,
             prompt_b=prompt_b,
-            originalprompt=raw_prompt,
             style=style,
             interpolation_option=interpolation_option,
             num_frames=2,
@@ -220,7 +240,11 @@ def img2img():
         init_image = Image.open(BytesIO(image_data))
 
         # Get the cached image if it exists
-        cached = get_cached_image(original_prompt, style, "lcm", "img2img")
+        if style:
+            enhanced_style = STYLES[style]
+        else:
+            enhanced_style = style
+        cached = get_cached_image(original_prompt, enhanced_style, "lcm", "img2img")
         if cached:
             set_progress(100)
             return jsonify({"generated_image": cached, "from_cache": True})
@@ -271,10 +295,21 @@ def inpainting():
         init_image = Image.open(BytesIO(image_data))
 
         # Get the cached image if it exists
-        cached = get_cached_image(original_prompt, style, "CIDAS/clipseg-rd64-refined", "inpainting")
+        if style:
+            enhanced_style = STYLES[style]
+        else:
+            enhanced_style = style
+        cached = get_cached_inpainting(
+            prompt=original_prompt,
+            style_text=enhanced_style,
+            model="CIDAS/clipseg-rd64-refined",
+            mask_prompt=mask_prompt,
+            mask_data_base64=mask_data
+        )
         if cached:
             set_progress(100)
-            return jsonify({"generated_image": cached[0], "from_cache": True})
+            generated_b64, mask_b64 = cached
+            return jsonify({"generated_image": generated_b64, "mask_image": mask_b64, "from_cache": True})
 
         # Handle two cases: mask prompt (text) or mask image (drawing)
         if mask_data:
