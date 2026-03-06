@@ -98,3 +98,21 @@ def check_if_collection_exists_or_create():
         db.images.create_index([("analysis.cluster", ASCENDING)])
         db.images.create_index([("generated_at", DESCENDING)])
         print(f"Collection '{consts.MONGO_COLLECTION}' created with validation and indexes!")
+
+    if consts.MONGO_COLLECTION_POSTS not in db.list_collection_names():
+        posts_validator = {
+            "$jsonSchema": {
+                "bsonType": "object",
+                "required": ["session_id", "image_url", "caption", "published_at"],
+                "properties": {
+                    "session_id": {"bsonType": "string"},
+                    "image_url":  {"bsonType": "string"},
+                    "caption":    {"bsonType": "string"},
+                    "published_at": {"bsonType": "date"}
+                }
+            }
+        }
+        db.create_collection(consts.MONGO_COLLECTION_POSTS, validator=posts_validator)
+        db[consts.MONGO_COLLECTION_POSTS].create_index([("published_at", DESCENDING)])
+        print(f"Collection '{consts.MONGO_COLLECTION_POSTS}' created with validation and indexes!")
+
