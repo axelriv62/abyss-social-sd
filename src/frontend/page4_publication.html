@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Publier</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+            min-height: 100vh;
+            color: white;
+            padding: 40px 20px;
+        }
+        h1 {
+            text-align: center;
+            font-size: 1.8rem;
+            margin-bottom: 8px;
+            background: linear-gradient(90deg, #34d399, #60a5fa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle {
+            text-align: center;
+            color: rgba(255,255,255,0.5);
+            margin-bottom: 40px;
+        }
+        .layout {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        @media (max-width: 700px) {
+            .layout { grid-template-columns: 1fr; }
+        }
+
+        /* Preview Instagram */
+        .instagram-preview {
+            background: #fff;
+            border-radius: 16px;
+            overflow: hidden;
+            color: #000;
+            font-family: -apple-system, sans-serif;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+        }
+        .ig-header {
+            display: flex;
+            align-items: center;
+            padding: 12px 16px;
+            gap: 10px;
+            border-bottom: 1px solid #efefef;
+        }
+        .ig-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 1rem;
+            font-weight: bold;
+        }
+        .ig-username {
+            font-weight: 700;
+            font-size: 0.9rem;
+            flex: 1;
+        }
+        .ig-more { color: #999; font-size: 1.2rem; cursor: pointer; }
+        .ig-image {
+            width: 100%;
+            aspect-ratio: 1;
+            object-fit: cover;
+            display: block;
+        }
+        .ig-video {
+            width: 100%;
+            aspect-ratio: 1;
+            object-fit: cover;
+            display: block;
+        }
+        .ig-actions {
+            display: flex;
+            gap: 12px;
+            padding: 12px 16px 8px;
+            align-items: center;
+        }
+        .ig-action-icon {
+            font-size: 1.5rem;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .ig-action-icon:hover { transform: scale(1.1); }
+        .ig-save { margin-left: auto; }
+        .ig-likes {
+            padding: 0 16px 6px;
+            font-size: 0.85rem;
+            font-weight: 700;
+        }
+        .ig-caption {
+            padding: 0 16px 12px;
+            font-size: 0.85rem;
+            line-height: 1.4;
+        }
+        .ig-caption strong { font-weight: 700; }
+        .ig-tags {
+            color: #00376b;
+            font-size: 0.8rem;
+            padding: 0 16px 8px;
+        }
+        .ig-date {
+            padding: 0 16px 16px;
+            font-size: 0.7rem;
+            color: #999;
+            text-transform: uppercase;
+        }
+        .ig-comments {
+            padding: 0 16px 8px;
+            font-size: 0.8rem;
+            color: #999;
+            cursor: pointer;
+        }
+
+        /* Form panel */
+        .form-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .panel-card {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 16px;
+            padding: 20px;
+        }
+        .panel-card h3 {
+            font-size: 0.85rem;
+            color: rgba(255,255,255,0.6);
+            margin-bottom: 15px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        input[type="text"], textarea, select {
+            width: 100%;
+            padding: 12px;
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 10px;
+            color: white;
+            font-size: 0.9rem;
+            font-family: inherit;
+        }
+        textarea { resize: vertical; min-height: 80px; }
+        input:focus, textarea:focus, select:focus {
+            outline: none;
+            border-color: #34d399;
+        }
+        input::placeholder, textarea::placeholder { color: rgba(255,255,255,0.3); }
+        select option { background: #1a1a2e; }
+        label {
+            display: block;
+            font-size: 0.8rem;
+            color: rgba(255,255,255,0.5);
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .char-count {
+            text-align: right;
+            font-size: 0.75rem;
+            color: rgba(255,255,255,0.3);
+            margin-top: 4px;
+        }
+        .char-count.warning { color: #f59e0b; }
+        .char-count.error { color: #ef4444; }
+        .tags-input {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 8px;
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 10px;
+            min-height: 50px;
+            cursor: text;
+        }
+        .tag {
+            background: rgba(52,211,153,0.2);
+            border: 1px solid rgba(52,211,153,0.4);
+            color: #34d399;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .tag-remove {
+            cursor: pointer;
+            opacity: 0.7;
+            font-size: 0.7rem;
+        }
+        .tag-remove:hover { opacity: 1; }
+        .tags-input input {
+            background: none;
+            border: none;
+            outline: none;
+            color: white;
+            font-size: 0.85rem;
+            min-width: 120px;
+            padding: 3px;
+        }
+        .schedule-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        .publish-btn {
+            width: 100%;
+            padding: 16px;
+            background: linear-gradient(135deg, #34d399, #60a5fa);
+            border: none;
+            border-radius: 14px;
+            color: white;
+            font-size: 1.1rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .publish-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(52,211,153,0.4);
+        }
+        .draft-btn {
+            width: 100%;
+            padding: 12px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 14px;
+            color: rgba(255,255,255,0.6);
+            font-size: 0.9rem;
+            cursor: pointer;
+            margin-bottom: 10px;
+            transition: all 0.2s;
+        }
+        .draft-btn:hover { background: rgba(255,255,255,0.1); }
+
+        /* Success modal */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.8);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+        .modal-overlay.show { display: flex; }
+        .modal {
+            background: linear-gradient(135deg, #1a1a2e, #16213e);
+            border: 1px solid rgba(52,211,153,0.3);
+            border-radius: 20px;
+            padding: 40px;
+            text-align: center;
+            max-width: 400px;
+            width: 90%;
+        }
+        .modal-icon { font-size: 4rem; margin-bottom: 20px; }
+        .modal h2 {
+            font-size: 1.5rem;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #34d399, #60a5fa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .modal p { color: rgba(255,255,255,0.6); margin-bottom: 25px; }
+        .modal-btn {
+            padding: 12px 30px;
+            background: linear-gradient(135deg, #34d399, #60a5fa);
+            border: none;
+            border-radius: 10px;
+            color: white;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+
+<h1>📤 Publier votre post</h1>
+<p class="subtitle">Finalisez votre publication avant de la partager</p>
+
+<div class="layout">
+
+    <!-- Aperçu Instagram -->
+    <div>
+        <div class="instagram-preview">
+            <div class="ig-header">
+                <div class="ig-avatar" id="igAvatar">U</div>
+                <span class="ig-username" id="igUsername">utilisateur</span>
+                <span class="ig-more">···</span>
+            </div>
+            <img class="ig-image" id="igImage" src="" alt="Post">
+            <div class="ig-actions">
+                <span class="ig-action-icon">🤍</span>
+                <span class="ig-action-icon">💬</span>
+                <span class="ig-action-icon">📤</span>
+                <span class="ig-action-icon ig-save">🔖</span>
+            </div><div class="ig-likes">247 J'aime</div>
+            <div class="ig-caption">
+                <strong id="igCaptionUser">utilisateur</strong>
+                <span id="igCaptionText"> Votre légende apparaîtra ici...</span>
+            </div><div class="ig-tags" id="igTags">#ia #generatedart</div>
+        </div>
+    </div>
+
+    <!-- Formulaire -->
+    <div class="form-panel">
+
+        <!-- Profil -->
+        <div class="panel-card">
+            <h3>👤 Profil</h3>
+            <label>Nom d'utilisateur</label>
+            <input type="text" id="username" placeholder="mon_compte" value="ia_creator"
+                   oninput="updatePreview()">
+        </div>
+
+        <!-- Légende -->
+        <div class="panel-card">
+            <h3>📝 Légende</h3>
+            <textarea id="caption" placeholder="Écrivez votre légende ici..." maxlength="2200"
+                      oninput="updateCaption()"></textarea>
+            <div class="char-count" id="captionCount">0 / 2200</div>
+        </div>
+
+        <!-- Hashtags -->
+        <div class="panel-card">
+            <h3>🏷️ Hashtags</h3>
+            <div class="tags-input" id="tagsInput" onclick="document.getElementById('tagInputField').focus()">
+                <div class="tag">#ia <span class="tag-remove" onclick="removeTag(this, '#ia')">✕</span></div>
+                <div class="tag">#generatedart <span class="tag-remove" onclick="removeTag(this, '#generatedart')">✕</span></div>
+                <input type="text" id="tagInputField" placeholder="Ajouter un hashtag..." onkeydown="addTag(event)">
+            </div><small style="color: rgba(255,255,255,0.3); font-size:0.75rem; margin-top:5px; display:block">
+                Appuyez sur Entrée ou espace pour ajouter
+            </small>
+        </div>
+
+        <!-- Boutons -->
+        <div>
+            <button class="publish-btn" onclick="publish()">🚀 Publier maintenant</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal succès -->
+<div class="modal-overlay" id="successModal">
+    <div class="modal">
+        <div class="modal-icon">🎉</div>
+        <h2>Publié avec succès !</h2>
+        <p>Votre post a été publié et est maintenant visible par votre audience.</p>
+        <button class="modal-btn" onclick="goHome()">Créer un nouveau post</button>
+    </div>
+</div>
+
+<script>
+    const params = new URLSearchParams(window.location.search);
+    const imgUrl = decodeURIComponent(params.get('img') || '');
+    const sessionId = params.get('session_id');
+    let tags = ['#ia', '#generatedart'];
+
+    // Init image
+    const igImg = document.getElementById('igImage');
+    if (imgUrl.endsWith('.mp4') || imgUrl.endsWith('.webm')) {
+        const vid = document.createElement('video');
+        vid.className = 'ig-video';
+        vid.src = imgUrl;
+        vid.autoplay = true;
+        vid.muted = true;
+        vid.loop = true;
+        igImg.replaceWith(vid);
+    } else {
+        igImg.src = imgUrl;
+    }
+
+    function updatePreview() {
+        const u = document.getElementById('username').value || 'utilisateur';
+        document.getElementById('igUsername').textContent = u;
+        document.getElementById('igCaptionUser').textContent = u;
+        document.getElementById('igAvatar').textContent = u.charAt(0).toUpperCase();
+    }
+
+    function updateCaption() {
+        const text = document.getElementById('caption').value;
+        const count = document.getElementById('captionCount');
+        count.textContent = `${text.length} / 2200`;
+        count.className = 'char-count' + (text.length > 2000 ? ' warning' : '') + (text.length >= 2200 ? ' error' : '');
+        document.getElementById('igCaptionText').textContent = ' ' + text;
+    }
+
+    function addTag(e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            let val = e.target.value.trim();
+            if (!val) return;
+            if (!val.startsWith('#')) val = '#' + val;
+            if (tags.includes(val)) { e.target.value = ''; return; }
+            tags.push(val);
+            const tagEl = document.createElement('div');
+            tagEl.className = 'tag';
+            tagEl.innerHTML = `${val} <span class="tag-remove" onclick="removeTag(this, '${val}')">✕</span>`;
+            document.getElementById('tagsInput').insertBefore(tagEl, e.target);
+            e.target.value = '';
+            updateTagsPreview();
+        }
+    }
+
+    function removeTag(el, tag) {
+        tags = tags.filter(t => t !== tag);
+        el.parentElement.remove();
+        updateTagsPreview();
+    }
+
+    function updateTagsPreview() {
+        document.getElementById('igTags').textContent = tags.join(' ');
+    }
+
+    async function publish() {
+        const btn = document.querySelector('.publish-btn');
+        btn.textContent = '⏳ Publication...';
+        btn.disabled = true;
+
+        const payload = {
+            session_id: sessionId,
+            image_url: imgUrl,
+            username: document.getElementById('username').value,
+            caption: document.getElementById('caption').value,
+            tags: tags,
+            pub_type: document.getElementById('pubType').value,
+            scheduled_at: document.getElementById('pubType').value === 'scheduled'
+                ? `${document.getElementById('schedDate').value}T${document.getElementById('schedTime').value}`
+                : null
+        };
+
+        try {
+            const res = await fetch('/api/publish', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (data.success) {
+                document.getElementById('successModal').classList.add('show');
+            } else {
+                alert('Erreur : ' + (data.error || 'Inconnue'));
+            }
+        } catch (err) {
+            alert('Erreur réseau : ' + err.message);
+        } finally {
+            btn.textContent = '🚀 Publier maintenant';
+            btn.disabled = false;
+        }
+    }
+
+    function goHome() {
+        window.location.href = '/create';
+    }
+</script>
+</body>
+</html>
