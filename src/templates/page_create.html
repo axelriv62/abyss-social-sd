@@ -340,9 +340,35 @@
             color: rgba(255,255,255,0.7);
         }
         .btn-secondary:hover { background: rgba(255,255,255,0.1); color: white; }
+
+        /* Progress bar */
+        .progress-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.08);
+            z-index: 9999;
+            display: none;
+            width: 100%;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #a78bfa, #60a5fa);
+            width: 1%;
+            transition: width 0.3s ease;
+            box-shadow: 0 0 20px rgba(167, 139, 250, 0.6);
+        }
     </style>
 </head>
 <body>
+
+<!-- Progress bar -->
+<div id="myProgress" class="progress-container">
+    <div id="myBar" class="progress-bar"></div>
+</div>
 
 <!-- Top bar -->
 <div class="topbar">
@@ -630,6 +656,8 @@
         document.getElementById('placeholder').style.display = 'none';
         document.getElementById('generatingState').style.display = 'flex';
         document.getElementById('resultWrap').style.display = 'none';
+        document.getElementById("myProgress").style.display = "block";  // Affiche la barre
+        move();
     }
 
     function showResult(imageUrl, prompt, isBest) {
@@ -733,6 +761,41 @@
     updatePipelineVisibility();
 
     document.getElementById('prompt2Field').addEventListener('input', updatePipelineVisibility);
+
+    // ── Progress bar  ──
+    var i = 0;
+    function move() {
+        setTimeout(3000);  // pauses for 3000 milliseconds before starting
+        if (i == 0) {
+            i = 1;
+            var elem = document.getElementById("myBar");
+            var width = 1;
+            var id = setInterval(frame, 500);
+            async function frame() {
+                if (width >= 95) {
+                    clearInterval(id);
+                    i = 0;
+                    document.getElementById("myProgress").style.display = "none";
+                } else {
+                    const response = await fetch('/generate/get_progress', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({})
+                    });
+                    const data = await response.json();
+                    if (response.ok) {
+                        width = data.progress_value;
+                        elem.style.width = width + "%";
+                    } else {
+                        alert('Error: ' + data.error);
+                    }
+                }
+            }
+        }
+    }
+
 </script>
 </body>
 </html>
