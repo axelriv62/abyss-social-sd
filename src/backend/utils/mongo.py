@@ -140,7 +140,9 @@ def get_all_images(by_rank: bool = False, rank: int = None) -> List[Dict[str, An
 
     # Retrieve documents from the collection sorted by ranking ascending when filtering by rank, otherwise by insertion order
     sort_order = [("analysis.ranking", 1)] if by_rank else [("generated_at", -1)]
-    images = list(collection.find(query_filter, sort=sort_order))
+
+    # Exclude the 'generation.mask' field from the results to reduce payload size
+    images = list(collection.find(query_filter, {"generation.mask": 0}, sort=sort_order))
 
     # Convert data for API response: ObjectId to string, datetime to ISO format, and blob to base64
     for image in images:
