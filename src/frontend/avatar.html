@@ -14,8 +14,6 @@
             flex-direction: column;
             color: white;
         }
-
-        /* ── Top bar ─────────────────────────────── */
         .topbar {
             display: flex;
             align-items: center;
@@ -32,278 +30,166 @@
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
         }
-        .topbar .subtitle {
-            font-size: 0.85rem;
-            color: rgba(255,255,255,0.4);
-        }
+        .topbar .subtitle { font-size: 0.85rem; color: rgba(255,255,255,0.4); }
         .nav-links { display: flex; gap: 12px; }
         .nav-links a {
-            color: rgba(255,255,255,0.5);
-            text-decoration: none;
-            font-size: 0.85rem;
-            padding: 6px 14px;
-            border-radius: 20px;
-            border: 1px solid rgba(255,255,255,0.1);
+            color: rgba(255,255,255,0.5); text-decoration: none; font-size: 0.85rem;
+            padding: 6px 14px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.1);
             transition: all 0.2s;
         }
         .nav-links a:hover { color: white; border-color: rgba(255,255,255,0.3); }
         .nav-links a.active { color: white; border-color: #f472b6; background: rgba(244,114,182,0.1); }
 
-        /* ── Main two-column layout ──────────────── */
         .workspace {
-            display: grid;
-            grid-template-columns: 420px 1fr;
-            gap: 0;
-            flex: 1;
-            min-height: 0;
+            display: grid; grid-template-columns: 460px 1fr;
+            gap: 0; flex: 1; min-height: 0;
         }
-        @media (max-width: 900px) {
-            .workspace { grid-template-columns: 1fr; }
-        }
+        @media (max-width: 960px) { .workspace { grid-template-columns: 1fr; } }
 
-        /* ── LEFT — form panel ───────────────────── */
         .form-panel {
-            padding: 32px 28px;
-            overflow-y: auto;
+            padding: 28px 24px; overflow-y: auto;
             border-right: 1px solid rgba(255,255,255,0.07);
             background: rgba(255,255,255,0.02);
         }
-        .section { margin-bottom: 22px; }
+        .section { margin-bottom: 20px; }
+
         label {
-            display: block;
-            margin-bottom: 7px;
-            font-weight: 600;
-            font-size: 0.85rem;
-            color: rgba(255,255,255,0.75);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
+            display: block; margin-bottom: 6px; font-weight: 600; font-size: 0.78rem;
+            color: rgba(255,255,255,0.6); text-transform: uppercase; letter-spacing: 0.5px;
         }
         .badge {
-            display: inline-block;
-            background: rgba(244,114,182,0.2);
-            color: #f472b6;
-            font-size: 0.68rem;
-            padding: 2px 8px;
-            border-radius: 10px;
-            margin-left: 7px;
-            text-transform: none;
-            letter-spacing: 0;
-            font-weight: normal;
-            vertical-align: middle;
+            display: inline-block; background: rgba(244,114,182,0.2); color: #f472b6;
+            font-size: 0.65rem; padding: 2px 7px; border-radius: 10px; margin-left: 6px;
+            text-transform: none; letter-spacing: 0; font-weight: normal; vertical-align: middle;
         }
-        textarea {
-            width: 100%;
-            padding: 12px 14px;
-            background: rgba(255,255,255,0.07);
-            border: 1px solid rgba(255,255,255,0.15);
-            border-radius: 12px;
-            color: white;
-            font-size: 0.95rem;
-            resize: vertical;
-            min-height: 90px;
-            transition: border-color 0.3s;
-            font-family: inherit;
-        }
-        textarea:focus { outline: none; border-color: #f472b6; }
-        textarea::placeholder { color: rgba(255,255,255,0.3); }
 
-        /* avatar suffix hint */
-        .suffix-hint {
-            margin-top: 8px;
-            padding: 10px 14px;
-            background: rgba(244,114,182,0.08);
-            border: 1px solid rgba(244,114,182,0.2);
-            border-radius: 10px;
-            font-size: 0.75rem;
-            color: rgba(244,114,182,0.8);
-            line-height: 1.5;
-        }
-        .suffix-hint strong { color: #f472b6; display: block; margin-bottom: 3px; }
-
-        .upload-box {
-            border: 2px dashed rgba(255,255,255,0.2);
-            border-radius: 12px;
-            padding: 18px;
-            text-align: center;
-            cursor: pointer;
-            transition: all 0.3s;
-            position: relative;
-            overflow: hidden;
-        }
-        .upload-box:hover { border-color: #f472b6; background: rgba(244,114,182,0.05); }
-        .upload-box.has-file { border-color: #60a5fa; background: rgba(96,165,250,0.05); }
-        .upload-box input[type="file"] {
-            position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
-        }
-        .upload-icon { font-size: 1.8rem; margin-bottom: 6px; }
-        .upload-label { font-size: 0.82rem; color: rgba(255,255,255,0.5); }
-        .upload-label strong { color: rgba(255,255,255,0.8); display: block; margin-bottom: 3px; }
-        .preview-img { width: 100%; max-height: 130px; object-fit: cover; border-radius: 8px; margin-top: 8px; display: none; }
-
-        .separator {
-            display: flex; align-items: center; margin: 18px 0; gap: 12px;
-            color: rgba(255,255,255,0.3); font-size: 0.82rem;
-        }
-        .separator::before, .separator::after {
-            content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.1);
+        /* Questionnaire grid */
+        .q-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .q-grid .full { grid-column: 1 / -1; }
+        .q-field { display: flex; flex-direction: column; gap: 4px; }
+        .q-field > label {
+            font-size: 0.73rem; color: rgba(255,255,255,0.55);
+            text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 0;
         }
 
         select {
-            width: 100%;
-            padding: 10px 12px;
-            background: rgba(255,255,255,0.07);
-            border: 1px solid rgba(255,255,255,0.15);
-            border-radius: 12px;
-            color: white;
-            font-size: 0.9rem;
-            font-family: inherit;
-            cursor: pointer;
-            appearance: none;
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='rgba(255,255,255,0.4)' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
-            background-repeat: no-repeat;
-            background-position: right 12px center;
-            transition: border-color 0.3s;
+            width: 100%; padding: 9px 11px;
+            background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 10px; color: white; font-size: 0.88rem; font-family: inherit;
+            cursor: pointer; appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 12 12'%3E%3Cpath fill='rgba(255,255,255,0.4)' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat; background-position: right 10px center;
+            transition: border-color 0.2s;
         }
         select:focus { outline: none; border-color: #f472b6; }
         select option { background: #1a1a2e; color: white; }
 
+        .range-row { display: flex; align-items: center; gap: 10px; }
+        input[type="range"] {
+            flex: 1; accent-color: #f472b6; cursor: pointer; background: none; border: none; padding: 0;
+        }
+
+        .prompt-preview {
+            padding: 10px 13px;
+            background: rgba(167,139,250,0.08); border: 1px solid rgba(167,139,250,0.22);
+            border-radius: 10px; font-size: 0.73rem; color: rgba(200,185,255,0.85);
+            line-height: 1.6; word-break: break-word; margin-top: 12px;
+        }
+        .prompt-preview strong { color: #a78bfa; display: block; margin-bottom: 3px; font-size: 0.75rem; }
+
+        textarea {
+            width: 100%; padding: 10px 13px;
+            background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 10px; color: white; font-size: 0.9rem; resize: vertical; min-height: 55px;
+            transition: border-color 0.2s; font-family: inherit;
+        }
+        textarea:focus { outline: none; border-color: #f472b6; }
+        textarea::placeholder { color: rgba(255,255,255,0.28); }
+
+        .upload-box {
+            border: 2px dashed rgba(255,255,255,0.18); border-radius: 10px; padding: 14px;
+            text-align: center; cursor: pointer; transition: all 0.3s; position: relative; overflow: hidden;
+        }
+        .upload-box:hover { border-color: #f472b6; background: rgba(244,114,182,0.05); }
+        .upload-box.has-file { border-color: #60a5fa; background: rgba(96,165,250,0.05); }
+        .upload-box input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+        .upload-icon { font-size: 1.5rem; margin-bottom: 4px; }
+        .upload-label { font-size: 0.78rem; color: rgba(255,255,255,0.45); }
+        .upload-label strong { color: rgba(255,255,255,0.75); display: block; margin-bottom: 2px; }
+        .preview-img { width: 100%; max-height: 110px; object-fit: cover; border-radius: 7px; margin-top: 7px; display: none; }
+
+        .separator {
+            display: flex; align-items: center; margin: 16px 0; gap: 10px;
+            color: rgba(255,255,255,0.3); font-size: 0.78rem;
+        }
+        .separator::before, .separator::after { content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.1); }
+
         .submit-btn {
-            width: 100%;
-            padding: 15px;
+            width: 100%; padding: 14px;
             background: linear-gradient(135deg, #f472b6, #a78bfa);
-            border: none; border-radius: 14px; color: white;
-            font-size: 1rem; font-weight: 700; cursor: pointer;
-            transition: all 0.3s; letter-spacing: 0.4px;
+            border: none; border-radius: 13px; color: white;
+            font-size: 0.98rem; font-weight: 700; cursor: pointer;
+            transition: all 0.3s; letter-spacing: 0.3px; margin-top: 4px;
         }
-        .submit-btn:hover:not(:disabled) {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 30px rgba(244,114,182,0.4);
-        }
+        .submit-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(244,114,182,0.4); }
         .submit-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
 
-        /* ── RIGHT — result panel ────────────────── */
         .result-panel {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 40px 32px;
-            gap: 24px;
+            display: flex; flex-direction: column; align-items: center;
+            justify-content: center; padding: 40px 32px; gap: 22px;
         }
-
         .placeholder {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 16px;
-            width: 100%;
-            max-width: 440px;
-            aspect-ratio: 1;
-            border: 2px dashed rgba(255,255,255,0.1);
-            border-radius: 24px;
-            background: rgba(255,255,255,0.02);
-            color: rgba(255,255,255,0.25);
-            text-align: center;
-            padding: 40px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            gap: 14px; width: 100%; max-width: 420px; aspect-ratio: 1;
+            border: 2px dashed rgba(255,255,255,0.1); border-radius: 24px;
+            background: rgba(255,255,255,0.02); color: rgba(255,255,255,0.25);
+            text-align: center; padding: 40px;
         }
-        .placeholder-icon { font-size: 4rem; opacity: 0.4; }
+        .placeholder-icon { font-size: 3.5rem; opacity: 0.35; }
         .placeholder p { font-size: 1rem; line-height: 1.6; }
-        .placeholder small { font-size: 0.8rem; opacity: 0.6; }
+        .placeholder small { font-size: 0.78rem; opacity: 0.55; }
 
         .generating-state {
-            display: none;
-            flex-direction: column;
-            align-items: center;
-            gap: 20px;
-            width: 100%;
-            max-width: 440px;
-            aspect-ratio: 1;
-            border-radius: 24px;
-            background: rgba(255,255,255,0.03);
-            border: 1px solid rgba(255,255,255,0.08);
+            display: none; flex-direction: column; align-items: center; gap: 18px;
+            width: 100%; max-width: 420px; aspect-ratio: 1; border-radius: 24px;
+            background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);
             justify-content: center;
         }
         .spinner {
-            width: 56px; height: 56px;
-            border: 3px solid rgba(244,114,182,0.2);
-            border-top-color: #f472b6;
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
+            width: 52px; height: 52px;
+            border: 3px solid rgba(244,114,182,0.2); border-top-color: #f472b6;
+            border-radius: 50%; animation: spin 1s linear infinite;
         }
         @keyframes spin { to { transform: rotate(360deg); } }
-        .generating-state p { color: rgba(255,255,255,0.55); font-size: 0.95rem; }
+        .generating-state p { color: rgba(255,255,255,0.5); font-size: 0.9rem; text-align: center; }
 
         .result-image-wrap {
-            display: none;
-            flex-direction: column;
-            align-items: center;
-            gap: 16px;
-            width: 100%;
-            max-width: 440px;
+            display: none; flex-direction: column; align-items: center; gap: 14px;
+            width: 100%; max-width: 420px;
         }
         .result-image-wrap img {
-            width: 100%;
-            border-radius: 20px;
-            border: 1px solid rgba(255,255,255,0.1);
-            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
-            display: block;
-            /* avatar = format carré */
-            aspect-ratio: 1;
-            object-fit: cover;
+            width: 100%; border-radius: 20px; border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5); display: block; aspect-ratio: 1; object-fit: cover;
         }
-
         .best-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            background: rgba(244,114,182,0.15);
-            border: 1px solid rgba(244,114,182,0.3);
-            color: #f472b6;
-            padding: 6px 16px;
-            border-radius: 20px;
-            font-size: 0.82rem;
+            display: inline-flex; align-items: center; gap: 6px;
+            background: rgba(244,114,182,0.15); border: 1px solid rgba(244,114,182,0.3);
+            color: #f472b6; padding: 5px 14px; border-radius: 20px; font-size: 0.8rem;
         }
-
-        .result-actions {
-            display: flex;
-            gap: 12px;
-            width: 100%;
-            max-width: 440px;
-            flex-wrap: wrap;
-        }
+        .result-actions { display: flex; gap: 10px; width: 100%; max-width: 420px; flex-wrap: wrap; }
         .btn {
-            flex: 1;
-            padding: 13px 20px;
-            border-radius: 12px;
-            font-size: 0.9rem;
-            font-weight: 600;
-            cursor: pointer;
-            border: none;
-            transition: all 0.3s;
-            min-width: 140px;
-            text-align: center;
+            flex: 1; padding: 12px 16px; border-radius: 11px; font-size: 0.88rem;
+            font-weight: 600; cursor: pointer; border: none; transition: all 0.3s;
+            min-width: 120px; text-align: center;
         }
-        .btn-primary {
-            background: linear-gradient(135deg, #f472b6, #a78bfa);
-            color: white;
-        }
-        .btn-primary:hover:not(:disabled) {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 30px rgba(244,114,182,0.35);
-        }
-        .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
-        .btn-secondary {
-            background: rgba(255,255,255,0.05);
-            border: 1px solid rgba(255,255,255,0.2);
-            color: rgba(255,255,255,0.7);
-        }
+        .btn-primary { background: linear-gradient(135deg, #f472b6, #a78bfa); color: white; }
+        .btn-primary:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(244,114,182,0.35); }
+        .btn-secondary { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.18); color: rgba(255,255,255,0.7); }
         .btn-secondary:hover { background: rgba(255,255,255,0.1); color: white; }
     </style>
 </head>
 <body>
 
-<!-- Top bar -->
 <div class="topbar">
     <div>
         <h1>👤 Créer un avatar</h1>
@@ -316,45 +202,191 @@
     </nav>
 </div>
 
-<!-- Two-column workspace -->
 <div class="workspace">
 
-    <!-- ── LEFT: form ── -->
+    <!-- ── LEFT: questionnaire ── -->
     <div class="form-panel">
         <form id="promptForm" enctype="multipart/form-data">
 
-            <!-- Main prompt -->
             <div class="section">
-                <label>Décrivez votre avatar <span class="badge">Obligatoire</span></label>
-                <textarea name="prompt" id="promptMain"
-                    placeholder="Décrivez votre avatar&#10;Ex : homme jeune, cheveux bruns, style réaliste, fond neutre"
-                    required></textarea>
-                <div class="suffix-hint">
-                    <strong>✨ Instructions avatar ajoutées automatiquement</strong>
-                    portrait avatar, head and shoulders, square format, centered face, neutral background, profile picture, soft lighting
+                <label>🧬 Décrivez votre avatar <span class="badge">Questionnaire</span></label>
+
+                <div class="q-grid">
+
+                    <!-- Sexe -->
+                    <div class="q-field">
+                        <label>👤 Sexe</label>
+                        <select id="q_gender" onchange="buildPrompt()">
+                            <option value="">— Choisir —</option>
+                            <option value="man">Homme</option>
+                            <option value="woman">Femme</option>
+                            <option value="non-binary person">Non-binaire</option>
+                        </select>
+                    </div>
+
+                    <!-- Ethnie -->
+                    <div class="q-field">
+                        <label>🌍 Ethnie</label>
+                        <select id="q_ethnicity" onchange="buildPrompt()">
+                            <option value="">— Choisir —</option>
+                            <option value="caucasian">Caucasien·ne</option>
+                            <option value="black">Afro-américain·e</option>
+                            <option value="asian">Asiatique</option>
+                            <option value="hispanic">Hispanique</option>
+                            <option value="middle eastern">Moyen-Oriental·e</option>
+                            <option value="south asian">Sud-Asiatique</option>
+                            <option value="mixed ethnicity">Métis·se</option>
+                        </select>
+                    </div>
+
+                    <!-- Âge -->
+                    <div class="q-field full">
+                        <label>🎂 Âge : <span id="ageLabel" style="color:#f472b6;font-weight:700;">30</span> ans</label>
+                        <div class="range-row">
+                            <input type="range" id="q_age" min="18" max="80" value="30"
+                                   oninput="document.getElementById('ageLabel').textContent=this.value; buildPrompt()">
+                        </div>
+                    </div>
+
+                    <!-- Couleur cheveux -->
+                    <div class="q-field">
+                        <label>💇 Couleur cheveux</label>
+                        <select id="q_hair_color" onchange="buildPrompt()">
+                            <option value="">— Choisir —</option>
+                            <option value="black hair">Noirs</option>
+                            <option value="dark brown hair">Châtains foncés</option>
+                            <option value="brown hair">Châtains</option>
+                            <option value="blonde hair">Blonds</option>
+                            <option value="light blonde hair">Blonds clairs</option>
+                            <option value="red hair">Roux</option>
+                            <option value="auburn hair">Auburn</option>
+                            <option value="gray hair">Gris</option>
+                            <option value="white hair">Blancs</option>
+                            <option value="bald">Chauve</option>
+                        </select>
+                    </div>
+
+                    <!-- Longueur cheveux -->
+                    <div class="q-field">
+                        <label>✂️ Longueur cheveux</label>
+                        <select id="q_hair_length" onchange="buildPrompt()">
+                            <option value="">— Choisir —</option>
+                            <option value="short hair">Courts</option>
+                            <option value="medium length hair">Mi-longs</option>
+                            <option value="long hair">Longs</option>
+                            <option value="shaved head">Rasés</option>
+                        </select>
+                    </div>
+
+                    <!-- Couleur des yeux -->
+                    <div class="q-field">
+                        <label>👁️ Couleur des yeux</label>
+                        <select id="q_eye_color" onchange="buildPrompt()">
+                            <option value="">— Choisir —</option>
+                            <option value="brown eyes">Marrons</option>
+                            <option value="dark brown eyes">Marrons foncés</option>
+                            <option value="blue eyes">Bleus</option>
+                            <option value="green eyes">Verts</option>
+                            <option value="hazel eyes">Noisette</option>
+                            <option value="gray eyes">Gris</option>
+                            <option value="black eyes">Noirs</option>
+                        </select>
+                    </div>
+
+                    <!-- Teint -->
+                    <div class="q-field">
+                        <label>🎨 Teint de peau</label>
+                        <select id="q_skin" onchange="buildPrompt()">
+                            <option value="">— Choisir —</option>
+                            <option value="very fair skin">Très clair</option>
+                            <option value="fair skin">Clair</option>
+                            <option value="medium skin tone">Méditerranéen</option>
+                            <option value="olive skin">Olivâtre</option>
+                            <option value="tan skin">Bronzé</option>
+                            <option value="dark skin">Foncé</option>
+                            <option value="very dark skin">Très foncé</option>
+                        </select>
+                    </div>
+
+                    <!-- Pilosité faciale -->
+                    <div class="q-field">
+                        <label>🧔 Pilosité faciale</label>
+                        <select id="q_beard" onchange="buildPrompt()">
+                            <option value="">— Aucune —</option>
+                            <option value="light stubble">Barbe de 3 jours</option>
+                            <option value="short beard">Courte barbe</option>
+                            <option value="full beard">Barbe complète</option>
+                            <option value="goatee">Bouc</option>
+                            <option value="mustache">Moustache</option>
+                            <option value="clean shaven">Rasé de près</option>
+                        </select>
+                    </div>
+
+                    <!-- Expression -->
+                    <div class="q-field">
+                        <label>😊 Expression</label>
+                        <select id="q_expression" onchange="buildPrompt()">
+                            <option value="neutral expression">Neutre</option>
+                            <option value="smiling">Souriant·e</option>
+                            <option value="subtle smile">Léger sourire</option>
+                            <option value="serious expression">Sérieux·se</option>
+                            <option value="confident expression">Confiant·e</option>
+                        </select>
+                    </div>
+
+                    <!-- Lunettes -->
+                    <div class="q-field">
+                        <label>🕶️ Lunettes</label>
+                        <select id="q_glasses" onchange="buildPrompt()">
+                            <option value="">— Sans —</option>
+                            <option value="wearing glasses">Lunettes de vue</option>
+                            <option value="wearing sunglasses">Lunettes de soleil</option>
+                            <option value="wearing round glasses">Lunettes rondes</option>
+                        </select>
+                    </div>
+
+                    <!-- Détails libres -->
+                    <div class="q-field full">
+                        <label>✍️ Détails supplémentaires
+                            <span style="font-weight:normal;text-transform:none;font-size:0.68rem;color:rgba(255,255,255,0.3)">(optionnel)</span>
+                        </label>
+                        <textarea id="q_extra"
+                            placeholder="Ex : tatouage, taches de rousseur, cicatrice, accessoire…"
+                            oninput="buildPrompt()"></textarea>
+                    </div>
+
+                </div><!-- /q-grid -->
+
+                <!-- Aperçu du prompt généré -->
+                <div class="prompt-preview" id="promptPreview">
+                    <strong>🔍 Prompt généré automatiquement</strong>
+                    <span id="previewText">Remplissez le questionnaire ci-dessus…</span>
                 </div>
+
+                <!-- Champ caché envoyé -->
+                <input type="hidden" name="prompt" id="promptMain">
             </div>
 
-            <!-- Negative prompt -->
+            <!-- Prompt négatif -->
             <div class="section">
-                <label>Prompt négatif <span class="badge">Optionnel</span></label>
+                <label>🚫 Éléments à exclure <span class="badge">Optionnel</span></label>
                 <textarea name="prompt2" id="prompt2Field"
-                          placeholder="Ce que vous ne voulez PAS voir…&#10;Ex : lunettes, barbe, flou, déformé"
-                          style="min-height:65px; border-color: rgba(239,68,68,0.4);"></textarea>
+                          placeholder="Ex : lunettes, barbe, flou, arrière-plan chargé…"
+                          style="border-color: rgba(239,68,68,0.3);"></textarea>
                 <input type="hidden" name="prompt2_type" value="negative">
-                <p style="font-size:0.73rem; color:rgba(239,68,68,0.5); margin-top:5px;">
-                    🚫 Décrit ce que vous souhaitez <em>exclure</em> de l'avatar.
+                <p style="font-size:0.7rem; color:rgba(239,68,68,0.45); margin-top:4px;">
+                    Décrit ce que vous souhaitez <em>exclure</em> de l'avatar.
                 </p>
             </div>
 
             <div class="separator">Photo de référence</div>
 
-            <!-- Image de référence (optionnelle) -->
+            <!-- Image de référence -->
             <div class="section">
-                <label>Photo de base <span class="badge">Optionnel</span></label>
+                <label>📷 Photo de base <span class="badge">Optionnel</span></label>
                 <div class="upload-box" id="uploadBox1">
                     <input type="file" name="image1" id="imageInput" accept="image/*"
-                           onchange="previewImage(this, 'preview1', 'uploadBox1')">
+                           onchange="previewImage(this,'preview1','uploadBox1')">
                     <div class="upload-icon">📷</div>
                     <div class="upload-label">
                         <strong>Uploader une photo</strong>
@@ -362,8 +394,8 @@
                     </div>
                     <img class="preview-img" id="preview1" alt="preview">
                 </div>
-                <p style="font-size:0.73rem; color:rgba(255,255,255,0.35); margin-top:6px;">
-                    💡 Si une photo est fournie, le mode img2img sera utilisé automatiquement.
+                <p style="font-size:0.7rem; color:rgba(255,255,255,0.3); margin-top:5px;">
+                    💡 Si fournie, le mode img2img sera utilisé automatiquement.
                 </p>
             </div>
 
@@ -372,7 +404,7 @@
             <!-- Style -->
             <div class="section">
                 <label>🎨 Style <span class="badge">Optionnel</span></label>
-                <select name="style" id="styleSelect">
+                <select name="style">
                     <option value="">— Aucun style —</option>
                     <option value="anime">Anime</option>
                     <option value="pixel_art">Pixel Art</option>
@@ -397,35 +429,28 @@
     <!-- ── RIGHT: result ── -->
     <div class="result-panel">
 
-        <!-- Placeholder -->
         <div class="placeholder" id="placeholder">
             <div class="placeholder-icon">👤</div>
             <p>Votre avatar généré<br>apparaîtra ici</p>
-            <small>Remplissez le formulaire et cliquez sur<br><em>Générer mon avatar</em> pour commencer</small>
+            <small>Remplissez le questionnaire et cliquez sur<br><em>Générer mon avatar</em> pour commencer</small>
         </div>
 
-        <!-- Spinner -->
         <div class="generating-state" id="generatingState">
             <div class="spinner"></div>
-            <p>⏳ Génération de 3 avatars + sélection automatique…</p>
+            <p>⏳ Génération de 3 avatars…<br>
+            <span style="font-size:0.8rem;opacity:0.6;">Sélection automatique du meilleur</span></p>
         </div>
 
-        <!-- Result -->
         <div class="result-image-wrap" id="resultWrap">
             <span class="best-badge" id="bestBadge" style="display:none">
                 ⭐ Meilleur avatar parmi 3 générés
             </span>
             <img id="resultImg" src="" alt="Avatar généré">
             <div class="result-actions">
-                <button class="btn btn-secondary" id="btnInpaint" onclick="goToInpainting()">
-                    ✏️ Modifier
-                </button>
-                <button class="btn btn-primary" id="btnPublish" onclick="goToPublish()">
-                    📤 Publier
-                </button>
-                <button class="btn btn-secondary" onclick="resetForm()" style="flex:0; min-width:auto; padding:13px 16px;" title="Nouvelle génération">
-                    🔄
-                </button>
+                <button class="btn btn-secondary" onclick="goToInpainting()">✏️ Modifier</button>
+                <button class="btn btn-primary"   onclick="goToPublish()">📤 Publier</button>
+                <button class="btn btn-secondary" onclick="resetForm()"
+                        style="flex:0;min-width:auto;padding:12px 14px;" title="Nouvelle génération">🔄</button>
             </div>
         </div>
 
@@ -433,89 +458,124 @@
 </div>
 
 <script>
-    /* ── Suffixe avatar ajouté automatiquement ──────────────── */
     const AVATAR_SUFFIX = "portrait avatar, head and shoulders portrait, square format, centered face, neutral background, profile picture, symmetrical face, centered portrait, soft lighting, high quality profile picture";
 
     let currentSessionId = null;
     let currentImageUrl  = null;
 
-    /* ── Helpers ──────────────────────────────────────────────── */
+    /* ── Construit le prompt depuis le questionnaire ─────────── */
+    function buildPrompt() {
+        const gender     = document.getElementById('q_gender').value;
+        const ethnicity  = document.getElementById('q_ethnicity').value;
+        const age        = document.getElementById('q_age').value;
+        const hairColor  = document.getElementById('q_hair_color').value;
+        const hairLength = document.getElementById('q_hair_length').value;
+        const eyeColor   = document.getElementById('q_eye_color').value;
+        const skin       = document.getElementById('q_skin').value;
+        const beard      = document.getElementById('q_beard').value;
+        const expression = document.getElementById('q_expression').value;
+        const glasses    = document.getElementById('q_glasses').value;
+        const extra      = document.getElementById('q_extra').value.trim();
 
+        const parts = [];
+
+        // Sujet principal
+        let subject = gender || 'person';
+        if (ethnicity) subject = ethnicity + ' ' + (gender || 'person');
+        parts.push(`${age} year old ${subject}`);
+
+        if (skin)                               parts.push(skin);
+        if (eyeColor)                           parts.push(eyeColor);
+        if (hairColor === 'bald') {
+            parts.push('bald');
+        } else {
+            if (hairColor)  parts.push(hairColor);
+            if (hairLength) parts.push(hairLength);
+        }
+        if (beard)      parts.push(beard);
+        if (glasses)    parts.push(glasses);
+        if (expression) parts.push(expression);
+        if (extra)      parts.push(extra);
+
+        const generated = parts.join(', ');
+        document.getElementById('promptMain').value = generated;
+        document.getElementById('previewText').textContent =
+            generated ? generated + ', ' + AVATAR_SUFFIX : 'Remplissez le questionnaire ci-dessus…';
+    }
+
+    /* ── Preview image ───────────────────────────────────────── */
     function previewImage(input, previewId, boxId) {
         const file = input.files[0];
         if (!file) return;
         const reader = new FileReader();
         reader.onload = e => {
-            const preview = document.getElementById(previewId);
-            preview.src = e.target.result;
-            preview.style.display = 'block';
+            const p = document.getElementById(previewId);
+            p.src = e.target.result;
+            p.style.display = 'block';
             document.getElementById(boxId).classList.add('has-file');
         };
         reader.readAsDataURL(file);
     }
 
-    /* ── Panel states ─────────────────────────────────────────── */
-
+    /* ── States ──────────────────────────────────────────────── */
     function showPlaceholder() {
-        document.getElementById('placeholder').style.display      = 'flex';
-        document.getElementById('generatingState').style.display  = 'none';
-        document.getElementById('resultWrap').style.display       = 'none';
+        document.getElementById('placeholder').style.display     = 'flex';
+        document.getElementById('generatingState').style.display = 'none';
+        document.getElementById('resultWrap').style.display      = 'none';
     }
-
     function showGenerating() {
-        document.getElementById('placeholder').style.display      = 'none';
-        document.getElementById('generatingState').style.display  = 'flex';
-        document.getElementById('resultWrap').style.display       = 'none';
+        document.getElementById('placeholder').style.display     = 'none';
+        document.getElementById('generatingState').style.display = 'flex';
+        document.getElementById('resultWrap').style.display      = 'none';
     }
-
-    function showResult(imageUrl, isBest) {
+    function showResult(url) {
         document.getElementById('placeholder').style.display     = 'none';
         document.getElementById('generatingState').style.display = 'none';
-        document.getElementById('resultImg').src                 = imageUrl;
-        document.getElementById('bestBadge').style.display       = isBest ? 'inline-flex' : 'none';
+        document.getElementById('resultImg').src                 = url;
+        document.getElementById('bestBadge').style.display       = 'inline-flex';
         document.getElementById('resultWrap').style.display      = 'flex';
     }
-
     function resetForm() {
-        currentSessionId = null;
-        currentImageUrl  = null;
+        currentSessionId = currentImageUrl = null;
         const btn = document.getElementById('submitBtn');
-        btn.disabled    = false;
+        btn.disabled = false;
         btn.textContent = '👤 Générer mon avatar';
         showPlaceholder();
     }
 
-    /* ── Navigation ───────────────────────────────────────────── */
-
+    /* ── Navigation ──────────────────────────────────────────── */
     function goToInpainting() {
         if (!currentSessionId || !currentImageUrl) return;
-        const imgUrl = encodeURIComponent(currentImageUrl);
-        window.location.href = `/inpainting?session_id=${currentSessionId}&img=${imgUrl}&gen=1`;
+        window.location.href = `/inpainting?session_id=${currentSessionId}&img=${encodeURIComponent(currentImageUrl)}&gen=1`;
     }
-
     function goToPublish() {
         if (!currentSessionId || !currentImageUrl) return;
-        const imgUrl = encodeURIComponent(currentImageUrl);
-        window.location.href = `/publish?session_id=${currentSessionId}&img=${imgUrl}`;
+        window.location.href = `/publish?session_id=${currentSessionId}&img=${encodeURIComponent(currentImageUrl)}`;
     }
 
-    /* ── Form submit ──────────────────────────────────────────── */
-
+    /* ── Submit ──────────────────────────────────────────────── */
     document.getElementById('promptForm').addEventListener('submit', async (e) => {
         e.preventDefault();
+
+        const userPrompt = document.getElementById('promptMain').value.trim();
+        if (!userPrompt || userPrompt.startsWith('30 year old person')) {
+            // Au moins un champ caractéristique rempli
+            const hasTrait = ['q_gender','q_ethnicity','q_hair_color','q_eye_color','q_skin']
+                .some(id => document.getElementById(id).value !== '');
+            if (!hasTrait) {
+                alert('Veuillez remplir au moins un champ du questionnaire.');
+                return;
+            }
+        }
+
         const btn = document.getElementById('submitBtn');
         btn.disabled = true;
+        btn.textContent = '⏳ Génération…';
         showGenerating();
 
         const formData = new FormData(e.target);
-
-        /* ── Ajouter le suffixe avatar au prompt ── */
-        const userPrompt = formData.get('prompt') || '';
-        formData.set('prompt', userPrompt.trim() + ', ' + AVATAR_SUFFIX);
-
-        /* ── Détecter le mode selon présence d'image ── */
-        const imageFile = document.getElementById('imageInput').files[0];
-        formData.set('mode', imageFile ? 'images' : 'text');
+        formData.set('prompt', userPrompt + ', ' + AVATAR_SUFFIX);
+        formData.set('mode', document.getElementById('imageInput').files[0] ? 'images' : 'text');
 
         try {
             const res  = await fetch('/api/generate', { method: 'POST', body: formData });
@@ -523,14 +583,10 @@
 
             if (data.session_id) {
                 currentSessionId = data.session_id;
-
-                const sessionRes  = await fetch(`/api/session/${data.session_id}`);
-                const sessionData = await sessionRes.json();
-
-                currentImageUrl = sessionData.images?.[0] || `/api/image/${data.session_id}/0`;
-                const isBest    = (sessionData.images?.length === 1);
-
-                showResult(currentImageUrl, isBest);
+                const sRes  = await fetch(`/api/session/${data.session_id}`);
+                const sData = await sRes.json();
+                currentImageUrl = sData.images?.[0] || `/api/image/${data.session_id}/0`;
+                showResult(currentImageUrl);
             } else {
                 alert('Erreur : ' + (data.error || 'Inconnue'));
                 showPlaceholder();
@@ -546,6 +602,7 @@
 
     // Init
     showPlaceholder();
+    buildPrompt();
 </script>
 </body>
 </html>
