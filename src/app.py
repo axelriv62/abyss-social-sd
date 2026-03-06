@@ -441,6 +441,7 @@ def api_generate():
         prompt2_type = request.form.get('prompt2_type', 'complementary')
         mode = request.form.get('mode', 'text')
         lora_weight = float(request.form.get('lora_weight', 0.75))
+        lora_placeholder = request.form.get('lora_placeholder') or None
         style = request.form.get('style') or None
         txt2img_pipeline = request.form.get('txt2img_pipeline', 'instaflow')  # 'instaflow' or 'perflow'
         if style and style not in STYLES:
@@ -494,7 +495,8 @@ def api_generate():
                         originalprompt=originalprompt,
                         safetensor=tmp_lora_path,
                         weight=lora_weight,
-                        style=style
+                        style=style,
+                        lora_placeholder=lora_placeholder
                     )
                 generated_images.append(img_b64)
 

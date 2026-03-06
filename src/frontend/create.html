@@ -489,8 +489,8 @@
                 </p>
             </div>
 
-            <!-- LoRA -->
-            <div class="lora-section">
+            <!-- LoRA (hidden in img2img mode) -->
+            <div class="lora-section" id="loraSection">
                 <div class="lora-header">
                     <label style="margin:0">🧬 LoRA <span class="badge">Optionnel</span></label>
                     <button type="button" class="toggle-btn" id="loraToggle" onclick="toggleLora()">Activer</button>
@@ -504,6 +504,18 @@
                             <strong id="loraFileName">Choisir un fichier LoRA</strong>
                             .safetensors
                         </div>
+                    </div>
+                    <!-- LoRA placeholder — visible only once a file is chosen -->
+                    <div id="loraPlaceholderSection" style="display:none; margin-top:13px;">
+                        <label style="text-transform:none; font-size:0.82rem;">
+                            Placeholder LoRA <span class="badge">Optionnel</span>
+                        </label>
+                        <textarea name="lora_placeholder" id="loraPlaceholder"
+                                  placeholder="Ex : sks person, my_character, turtle…"
+                                  style="min-height:55px; margin-top:6px;"></textarea>
+                        <p style="font-size:0.73rem; color:rgba(255,255,255,0.35); margin-top:4px;">
+                            💡 Le token ou la description utilisé par le modèle LoRA.
+                        </p>
                     </div>
                     <div style="margin-top:13px">
                         <label style="text-transform:none; font-size:0.82rem;">
@@ -575,6 +587,18 @@
         el.classList.add('active');
         document.getElementById('mode-' + mode).classList.add('active');
         currentMode = mode;
+        // Hide LoRA section in img2img mode (not compatible)
+        const loraSection = document.getElementById('loraSection');
+        if (mode === 'images') {
+            loraSection.style.display = 'none';
+            // Also deactivate LoRA if it was enabled
+            const loraContent = document.getElementById('loraContent');
+            if (loraContent.classList.contains('visible')) {
+                toggleLora();
+            }
+        } else {
+            loraSection.style.display = '';
+        }
         updatePipelineVisibility();
     }
 
@@ -597,6 +621,18 @@
         btn.classList.toggle('active');
         content.classList.toggle('visible');
         btn.textContent = content.classList.contains('visible') ? 'Désactiver' : 'Activer';
+
+        // When deactivating LoRA, reset file state and restore second prompt section
+        if (!content.classList.contains('visible')) {
+            const fileInput = content.querySelector('input[type="file"][name="lora_file"]');
+            if (fileInput) fileInput.value = '';
+            document.getElementById('loraFileName').textContent = 'Choisir un fichier LoRA';
+            document.getElementById('loraFileBox').style.borderColor = '';
+            document.getElementById('loraPlaceholderSection').style.display = 'none';
+            if (currentMode === 'text') {
+                document.getElementById('mode-text').style.display = '';
+            }
+        }
         updatePipelineVisibility();
     }
 
@@ -640,8 +676,24 @@
     }
 
     function onLoraFileChange(input) {
-        document.getElementById('loraFileName').textContent = input.files[0]?.name || 'Choisir un fichier LoRA';
-        document.getElementById('loraFileBox').style.borderColor = '#a78bfa';
+        const hasFile = input.files && input.files[0];
+        document.getElementById('loraFileName').textContent = hasFile ? input.files[0].name : 'Choisir un fichier LoRA';
+        document.getElementById('loraFileBox').style.borderColor = hasFile ? '#a78bfa' : '';
+        document.getElementById('loraPlaceholderSection').style.display = hasFile ? 'block' : 'none';
+
+        // Hide second prompt section when a LoRA file is selected
+        const secondPromptSection = document.getElementById('mode-text');
+        if (hasFile) {
+            secondPromptSection.style.display = 'none';
+            // Clear prompt2 so it doesn't interfere with the LoRA pipeline
+            document.getElementById('prompt2Field').value = '';
+        } else {
+            // Restore only if we're in text mode
+            if (currentMode === 'text') {
+                secondPromptSection.style.display = '';
+            }
+        }
+        updatePipelineVisibility();
     }
 
     // ── Panel state helpers ───────────────────────────────────────
