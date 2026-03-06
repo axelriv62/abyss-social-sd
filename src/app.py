@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from flask import Flask, jsonify, request, render_template
 from flask_cors import CORS
 import base64
@@ -8,7 +10,7 @@ import os
 import uuid
 
 from user_consts import STYLES
-from init_db import check_if_collection_exists_or_create
+from init_db import check_if_collection_exists_or_create, db
 from backend.ranking.rank_images import get_top_ranked_images, rank_images
 from backend.images.text2img import sd_cpu_txt2img_lora
 from backend.prompt.prompt_engineering import enhance_prompt
@@ -599,12 +601,25 @@ def api_inpaint():
 
 @app.route('/api/publish', methods=['POST'])
 def api_publish():
-    """Reçoit les données de publication et simule la publication."""
+    """Reçoit les données de publication et sauvegarde le post en base."""
     try:
         data = request.get_json()
-        #TODO: sauvegarder en base (pour l'instant on simule un succès)
-        print(f"[PUBLISH] user={data.get('username')} | caption={data.get('caption')[:30]}...")
-        return jsonify({"success": True})
+        session_id = data.get('session_id', '')
+        image_url = data.get('image_url', '')
+        caption = data.get('caption', '')
+
+        if not session_id or not image_url or not caption:
+            return jsonify({"error": "session_id, image_url et caption sont requis"}), 400
+
+        import user_consts as consts
+        post = {
+            "session_id": session_id,
+            "image_url": image_url,
+            "caption": caption,
+            "published_at": datetime.now(timezone.utc)
+        }
+        result = db[consts.MONGO_COLLECTION_POSTS].insert_one(post)
+        return jsonify({"success": True, "post_id": str(result.inserted_id)})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
