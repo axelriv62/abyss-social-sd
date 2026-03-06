@@ -10,7 +10,6 @@ from torchvision.transforms import functional as TF
 import torch
 import open_clip
 import imageio
-import numpy as np
 
 from backend.ranking.simulacra_fit_linear_model import AestheticMeanPredictionLinearModel
 from backend.utils import mongo
@@ -40,7 +39,7 @@ model.load_state_dict(
 model = model.to(device)
 
 
-def _extract_first_frame(mp4_bytes: bytes) -> Image.Image | None:
+def extract_first_frame(mp4_bytes: bytes) -> Image.Image | None:
     """
     Extract the first frame of an MP4 blob as a PIL Image.
     It is used for scoring videos based on their first frame since the model is designed for images.
@@ -64,7 +63,7 @@ def _extract_first_frame(mp4_bytes: bytes) -> Image.Image | None:
             os.remove(tmp_path)
 
 
-def _compute_score(img: Image.Image) -> float:
+def compute_score(img: Image.Image) -> float:
     """
     Preprocess the image for CLIP and compute the aesthetic score using the linear model
     """
@@ -96,26 +95,33 @@ def rank_images(images_b64: list[str]) -> list[str]:
         # Detect MP4 by magic bytes (ftyp box)
         is_video = img_bytes[4:8] == b'ftyp' or img_bytes[:4] == b'\x00\x00\x00\x18'
         if is_video:
-            first_frame = _extract_first_frame(img_bytes)
-            score = _compute_score(first_frame) if first_frame is not None else 0.0
+            first_frame = extract_first_frame(img_bytes)
+            score = compute_score(first_frame) if first_frame is not None else 0.0
         else:
             try:
                 img = Image.open(BytesIO(img_bytes)).convert('RGB')
-                score = _compute_score(img)
+                score = compute_score(img)
             except Exception:
                 score = 0.0
         scored.append((img_b64, score))
 
     scored.sort(key=lambda x: x[1], reverse=True)
 
-    # Persist scores + rankings for all images already in MongoDB
+    # Créer un mapping blob -> score pour retrouver le score de chaque image MongoDB
+    score_map = {img_b64: score for img_b64, score in scored}
+
+    # Persister score ET ranking pour toutes les images dans MongoDB
     all_images = mongo.get_all_images()
-    all_sorted = sorted(all_images, key=lambda x: x.get("analysis", {}).get("score", 0), reverse=True)
+    for image in all_images:
+        blob = image.get("image", {}).get("blob")
+        if blob and blob in score_map:
+            mongo.update_image_analysis(image_id=image["_id"], score=score_map[blob])
+
+    all_sorted = sorted(all_images, key=lambda x: score_map.get(x.get("image", {}).get("blob"), 0), reverse=True)
     for rank, image in enumerate(all_sorted, start=1):
         mongo.update_image_analysis(image_id=image["_id"], ranking=rank)
 
     return [img_b64 for img_b64, _ in scored]
-
 
 def get_top_ranked_images(top_n: int = 50) -> list[dict[str, Any]]:
     """
