@@ -1,6 +1,6 @@
 import base64
 from typing import Optional, Tuple
-from src.backend.utils import mongo
+from backend.utils import mongo
 from bson import Binary
 
 

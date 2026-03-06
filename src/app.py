@@ -23,7 +23,7 @@ from backend.utils.progressbar import set_progress
 from backend.utils.progressbar import get_progress as get_progress_value
 
 import os as _os
-app = Flask(__name__, template_folder=_os.path.join(_os.path.dirname(__file__), "templates"))
+app = Flask(__name__, template_folder=_os.path.join(_os.path.dirname(__file__), "frontend"))
 app.secret_key = 'SECRET_KEY'
 CORS(app)
 # Stockage des sessions de génération en mémoire
@@ -402,19 +402,19 @@ def get_ranking_images():
 @app.route('/')
 @app.route('/post')
 def prompt():
-    return render_template("page_create.html")
+    return render_template("create.html")
 
 @app.route('/inpainting')
 def inpainting():
-    return render_template("page_inpainting.html")
+    return render_template("inpainting.html")
 
 @app.route('/publish')
 def publish_page():
-    return render_template("page4_publish.html")
+    return render_template("publish.html")
 
 @app.route('/ranking')
 def ranking_page():
-    return render_template('page_ranking.html')
+    return render_template('ranking.html')
 
 @app.route('/avatar')
 def avatar_page():

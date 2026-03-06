@@ -1,0 +1,49 @@
+default:
+  tags:
+    - virtualisation
+
+variables:
+  REGISTRY: "https://gitlab.univ-artois.fr/abyss-social/stable-diffusion"
+  IMAGE_NAME: "$REGISTRY/$CI_PROJECT_PATH"
+  URL_WEBSITE: "" # todo: trouver/demander l'url à utiliser
+
+stages:
+  - build
+  - deploy
+
+build:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.18.0-debug
+    entrypoint: [""]
+  variables:
+    HTTP_PROXY: "http://proxy.univ-lille.fr:3128/"
+    HTTPS_PROXY: "http://proxy.univ-lille.fr:3128/"
+    NO_PROXY: "localhost, 127.0.0.1, .univ-lille.fr"
+    NEXUS_USER: "ociuser"
+    NEXUS_PASSWD: "ocipasswd"
+  script:
+      - mkdir -p /kaniko/.docker
+      - echo "{\"auths\":{\"${REGISTRY}\":{\"auth\":\"$(printf "%s:%s" "${NEXUS_USER}" "${NEXUS_PASSWD}" | base64 | tr -d '\n')\"}}}\n" > /kaniko/.docker/config.json
+      - 'echo "{ \"proxies\": { \"default\": { \"httpProxy\": \"$HTTP_PROXY\", \"httpsProxy\": \"$HTTPS_PROXY\", \"noProxy\": \"$NO_PROXY\" } } }" >> /kaniko/.docker/config.json'
+      - >-
+        /kaniko/executor
+        --context "${CI_PROJECT_DIR}"
+        --dockerfile "${CI_PROJECT_DIR}/Containerfile"
+        --destination "${REGISTRY}/${IMAGE_NAME}"
+        --build-arg HTTP_PROXY="${HTTP_PROXY}"
+        --build-arg HTTPS_PROXY="${HTTPS_PROXY}"
+        --build-arg NO_PROXY="${NO_PROXY}"
+  only:
+    - main
+
+deploy:
+  stage: deploy
+  image: reg.chez-wam.info/nomad:prof-2.2
+  script:
+    - envsubst '${CI_PROJECT_NAME} ${URL_WEBSITE}' < nomad.job.hcl > job.nomad
+    - nomad job run job.nomad
+  only:
+    - main
+  dependencies:
+    - build
