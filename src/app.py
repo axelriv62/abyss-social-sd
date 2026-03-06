@@ -406,6 +406,7 @@ def api_generate():
         mode = request.form.get('mode', 'text')
         lora_weight = float(request.form.get('lora_weight', 0.75))
         style = request.form.get('style') or None
+        txt2img_pipeline = request.form.get('txt2img_pipeline', 'instaflow')  # 'instaflow' or 'perflow'
         if style and style not in STYLES:
             style = None
 
@@ -439,32 +440,66 @@ def api_generate():
 
         # Génération de 3 images
         generated_images = []
-        for _ in range(3):
-            if tmp_lora_path:
+
+        if tmp_lora_path:
+            # LoRA mode: all 3 images with txt2img_lora
+            for _ in range(3):
                 img_b64 = sd_cpu_txt2img_lora.generate(
                     prompt=enhanced,
                     safetensor=tmp_lora_path,
                     weight=lora_weight,
                     style=style
                 )
-            elif image_ref:
-                img_b64 = sd_cpu_img2img.generate(
-                    init_image=image_ref,
-                    prompt=enhanced,
-                    style=style
-                )
+                generated_images.append(img_b64)
+
+        elif prompt2:
+            # Second prompt provided: all 3 use interpolation
+            if prompt2_type == 'negative':
+                prompt_a = enhanced
+                prompt_b = enhanced  # same prompt, negative handled separately
             else:
-                img_b64 = sd_cpu_txt2img.generate_instaflow(
-                    prompt=enhanced,
-                    style=style
+                prompt_a = enhanced
+                prompt_b = enhance_prompt(prompt2)
+
+            for _ in range(3):
+                video_b64 = sd_cpu_text2img_interpol.generate_video(
+                    prompt_a=prompt_a,
+                    prompt_b=prompt_b,
+                    style=style,
+                    interpolation_option='single_prompt' if prompt2_type == 'negative' else 'two_prompts',
+                    num_frames=2,
+                    num_inference_steps=2,
+                    guidance_scale=1.0,
+                    fps=1
                 )
-            generated_images.append(img_b64)
+                generated_images.append(video_b64)
+
+        else:
+            # No LoRA, no second prompt: 3x txt2img
+            for _ in range(3):
+                if image_ref:
+                    img_b64 = sd_cpu_img2img.generate(
+                        init_image=image_ref,
+                        prompt=enhanced,
+                        style=style
+                    )
+                elif txt2img_pipeline == 'perflow':
+                    img_b64 = sd_cpu_txt2img.generate_perflow(
+                        prompt=enhanced,
+                        style=style
+                    )
+                else:
+                    img_b64 = sd_cpu_txt2img.generate_instaflow(
+                        prompt=enhanced,
+                        style=style
+                    )
+                generated_images.append(img_b64)
 
         # Nettoyage fichier LoRA temporaire
         if tmp_lora_path and os.path.exists(tmp_lora_path):
             os.remove(tmp_lora_path)
 
-        # Ranking des 3 images — on garde uniquement la meilleure
+        # Ranking — on garde uniquement la meilleure
         ranked = rank_images(generated_images)
         best_b64 = ranked[0]
 
@@ -500,15 +535,24 @@ def api_session(session_id):
 
 @app.route('/api/image/<session_id>/<int:index>', methods=['GET'])
 def api_image(session_id, index):
-    """Retourne une image générée (base64 → PNG)."""
+    """Retourne une image ou vidéo générée (base64 → binaire)."""
     from flask import Response
     data = sessions_store.get(session_id)
     if not data or index >= len(data["images_data"]):
         return jsonify({"error": "Image introuvable"}), 404
 
     img_b64 = data["images_data"][index]
-    img_bytes = base64.b64decode(img_b64)
-    return Response(img_bytes, mimetype='image/png')
+
+    # Handle data URI prefix (e.g. "data:video/mp4;base64,..." or "data:image/png;base64,...")
+    if img_b64.startswith("data:"):
+        header, raw_b64 = img_b64.split(",", 1)
+        mime = header.split(";")[0].replace("data:", "")
+    else:
+        raw_b64 = img_b64
+        mime = "image/png"
+
+    img_bytes = base64.b64decode(raw_b64)
+    return Response(img_bytes, mimetype=mime)
 
 
 # ─── API INPAINT ─────────────────────────
