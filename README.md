@@ -3,11 +3,40 @@
 
 ---
 
-You can see the issues and the work done for them on [GitLab](https://gitlab.univ-artois.fr/abyss-social/stable-diffusion/-/issues?sort=created_date&state=all&first_page_size=20)
+## Management
+You can see the issues and the work done for them on GitLab using this [link](https://gitlab.univ-artois.fr/abyss-social/stable-diffusion/-/issues?sort=created_date&state=all&first_page_size=20).
 
 ---
 
-## Launch the service using Podman
+## Launch the service in local
+
+### Requirements:
+Make sure you have MongoDB installed and running on your machine before starting the service.
+The default connection string is `mongodb://localhost:27017/abyss-social-sd`, but you can change it in the `src/user_consts.py` file if needed.
+
+### Lauch the service:
+To launch the service in local, follow the steps below:
+
+1. Create a virtual environment and activate it:
+   ```bash
+   python3 -m venv venv
+   source venv/bin/activate
+   ```
+2. Install the required dependencies:
+   ```bash
+   pip install -r requirements.txt
+   ```
+3. Start the application:
+   ```bash
+   python src/app.py
+   ```
+
+After executing these commands, the service will be running and accessible on port 5005.<br>
+You can access it by navigating to [localhost:5005](http://localhost:5005) in your web browser to use the UI or send API requests to the endpoints.
+
+---
+
+## Launch the service using Podman (not fully working yet)
 
 To launch the service using Podman, follow the steps below:
 1. Build the image using the provided ContainerFile:
