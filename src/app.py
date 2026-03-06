@@ -1,28 +1,38 @@
-from flask import Flask, jsonify, request
+from datetime import datetime, timezone
+
+from flask import Flask, jsonify, request, render_template
 from flask_cors import CORS
 import base64
 from io import BytesIO
 from PIL import Image
 import tempfile
 import os
+import uuid
 
 from user_consts import STYLES
+from init_db import check_if_collection_exists_or_create, db
+from backend.ranking.rank_images import get_top_ranked_images, rank_images
+from backend.images.text2img import sd_cpu_txt2img_lora
 from backend.prompt.prompt_engineering import enhance_prompt
 from backend.images import sd_cpu_text2img_interpol, sd_cpu_img2img, sd_cpu_inpainting
-from backend.images.text2img import sd_cpu_txt2img, sd_cpu_txt2img_lora
-from backend.images.lora_finetuning import lora_finetuning
+from backend.images.text2img import sd_cpu_txt2img
 from backend.utils.tagger import tag_image
+from backend.images.lora_finetuning import lora_finetuning
+from backend.utils.cache import get_cached_image, get_cached_inpainting, get_cached_interpolation
+from backend.utils.progressbar import set_progress
+from backend.utils.progressbar import get_progress as get_progress_value
 
-
-app = Flask(__name__)
+import os as _os
+app = Flask(__name__, template_folder=_os.path.join(_os.path.dirname(__file__), "templates"))
+app.secret_key = 'SECRET_KEY'
 CORS(app)
+# Stockage des sessions de génération en mémoire
+sessions_store = {}
 
-# Global variable to track progress
-progress_state = {"value": 0}
-
+# ─── GENERATION ENDPOINTS ─────────────────────────────────────────────────────────────
 
 @app.route('/generate/text_to_image', methods=['POST'])
-def txt2img():
+def generate_txt2img():
     """
     Endpoint to generate an image based on a text prompt and an optional style.
     The client sends a text prompt, an optional style, and an optional model choice (default is 'instaflow').
@@ -32,11 +42,9 @@ def txt2img():
 
     :return: JSON response containing the generated image in base64 format or an error message.
     """
-    global progress_state
 
     try:
-        progress_state["value"] = 10  # Start at 10%
-
+        set_progress(0)
         # Get the prompt, style, and model from the request
         data = request.get_json()
         original_prompt = data.get('prompt')
@@ -47,23 +55,31 @@ def txt2img():
             return jsonify({"error": "No prompt provided"}), 400
         enhanced_prompt = enhance_prompt(original_prompt)
 
-        progress_state["value"] = 50
+        # Get the cached image if it exists
+        if style:
+            enhanced_style = STYLES[style]
+        else:
+            enhanced_style = style
+        cached = get_cached_image(original_prompt, enhanced_style, model, "txt2img")
+        if cached:
+            set_progress(100)
+            return jsonify({"generated_image": cached, "from_cache": True})
+
 
         if model == 'perflow':
-            image = sd_cpu_txt2img.generate_perflow(enhanced_prompt, style)
+            image = sd_cpu_txt2img.generate_perflow(enhanced_prompt, original_prompt, style)
         else:
-            image = sd_cpu_txt2img.generate_instaflow(enhanced_prompt, style)
+            image = sd_cpu_txt2img.generate_instaflow(enhanced_prompt, original_prompt, style)
 
-        progress_state["value"] = 100
+        set_progress(100)
 
         return jsonify({"generated_image": image})
     except Exception as e:
-        progress_state["value"] = 0
         return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
 
 
 @app.route('/generate/text_to_image_lora', methods=['POST'])
-def txt2img_lora():
+def generate_txt2img_lora():
     """
     Endpoint to generate an image based on a text prompt using a LoRA model.
     The client sends a text prompt and an optional style.
@@ -74,12 +90,10 @@ def txt2img_lora():
     :return: JSON response containing the generated image in base64 format or an error message.
     """
 
-    global progress_state
     tmp_path = None
 
     try:
-        progress_state["value"] = 10
-
+        set_progress(0)
         data = request.get_json()
         original_prompt = data.get('prompt')
         safetensors_base64 = data.get('safetensors')
@@ -99,10 +113,19 @@ def txt2img_lora():
             tmp.write(safetensors_bytes)
             tmp_path = tmp.name
 
-        progress_state["value"] = 30
+        # Get the cached image if it exists
+        if style:
+            enhanced_style = STYLES[style]
+        else:
+            enhanced_style = style
+        cached = get_cached_image(original_prompt, enhanced_style, "lcm", "txt2img-lora")
+        if cached:
+            set_progress(100)
+            return jsonify({"generated_image": cached, "from_cache": True})
 
         result = sd_cpu_txt2img_lora.generate(
             prompt=enhanced_prompt,
+            originalprompt=original_prompt,
             style=style,
             safetensor=tmp_path,
             lora_placeholder=lora_placeholder,
@@ -110,12 +133,11 @@ def txt2img_lora():
             steps=8
         )
 
-        progress_state["value"] = 100
+        set_progress(100)
 
         return jsonify({"generated_image": result})
 
     except Exception as e:
-        progress_state["value"] = 0
         return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
 
     finally:
@@ -127,7 +149,7 @@ def txt2img_lora():
 
 
 @app.route('/generate/text_to_image_interpolation', methods=['POST'])
-def txt2img_interpolation():
+def generate_txt2img_interpolation():
     """
     Endpoint to generate a video by interpolating between two text prompts.
     The client sends a text prompt, an optional style, and an interpolation option.
@@ -138,28 +160,41 @@ def txt2img_interpolation():
     :return: JSON response containing the generated video in base64 format or an error message.
     """
 
-    global progress_state
-
     try:
-        progress_state["value"] = 10
-
+        set_progress(0)
         data = request.get_json()
-        original_prompt = data.get('prompt')
+        raw_prompt = data.get('prompt')
         style = data.get('style')
-        interpolation_option = data.get('interpolation_option', '1prompt')
+        interpolation_option = data.get('interpolation_option', 'single_prompt')
 
         # Check if the data is present and correct
-        if not original_prompt:
+        if not raw_prompt:
             return jsonify({"error": "No prompt provided"}), 400
-        enhanced_prompt = enhance_prompt(original_prompt)
+
+        # Prompt separation using '||' as a delimiter for prompt A and prompt B
+        parts = [p.strip() for p in raw_prompt.split('||')]
+        prompt_a = enhance_prompt(parts[0]) if parts[0] else ''
+        prompt_b = enhance_prompt(parts[1]) if len(parts) > 1 and parts[1] else ''
 
         if style and style not in STYLES:
             style = None
 
-        progress_state["value"] = 40
+        style_text = STYLES[style] if style else None
+
+        cached_b64 = get_cached_interpolation(
+            prompt=raw_prompt,
+            style_text=style_text,
+            fps=1
+        )
+
+        if cached_b64:
+            set_progress(100)
+            return jsonify({"generated_video": "data:video/mp4;base64," + cached_b64, "from_cache": True})
 
         video_data_uri = sd_cpu_text2img_interpol.generate_video(
-            prompt=enhanced_prompt,
+            originalprompt=raw_prompt,
+            prompt_a=prompt_a,
+            prompt_b=prompt_b,
             style=style,
             interpolation_option=interpolation_option,
             num_frames=2,
@@ -168,16 +203,16 @@ def txt2img_interpolation():
             fps=1
         )
 
-        progress_state["value"] = 100
+        set_progress(100)
+
         return jsonify({"generated_video": video_data_uri})
 
     except Exception as e:
-        progress_state["value"] = 0
         return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
 
 
 @app.route('/generate/image_to_image', methods=['POST'])
-def img2img():
+def generate_img2img():
     """
     Endpoint to generate an image based on an initial image and a prompt.
     The client sends a base64-encoded image, a text prompt, and an optional style.
@@ -188,11 +223,8 @@ def img2img():
     :return: JSON response containing the generated image in base64 format or an error message.
     """
 
-    global progress_state
-
     try:
-        progress_state["value"] = 10  # Start at 10%
-
+        set_progress(0)
         # Get the base64 image, prompt, and style from the request
         data = request.get_json()
         image_base64 = data.get('image_base64')
@@ -210,28 +242,33 @@ def img2img():
         if style and style not in STYLES:
             style = None
 
-        progress_state["value"] = 30  # 30% after data received
-
         # Convert base64 to PIL Image
         image_data = base64.b64decode(image_base64)
         init_image = Image.open(BytesIO(image_data))
 
-        progress_state["value"] = 50  # 50% after image loaded
+        # Get the cached image if it exists
+        if style:
+            enhanced_style = STYLES[style]
+        else:
+            enhanced_style = style
+        cached = get_cached_image(original_prompt, enhanced_style, "lcm", "img2img")
+        if cached:
+            set_progress(100)
+            return jsonify({"generated_image": cached, "from_cache": True})
 
         # Generate image using the img2img pipeline
-        result = sd_cpu_img2img.generate(init_image, enhanced_prompt, style)
+        result = sd_cpu_img2img.generate(init_image, enhanced_prompt, original_prompt, style)
 
-        progress_state["value"] = 100  # 100% complete
+        set_progress(100)
 
         return jsonify({"generated_image": result})
 
     except Exception as e:
-        progress_state["value"] = 0
         return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
 
 
 @app.route('/generate/inpainting', methods=['POST'])
-def inpainting():
+def generate_inpainting():
     """
     Endpoint to perform inpainting on an image based on a prompt and a mask.
     The client sends a base64-encoded initial image, a base64-encoded mask image, and a text prompt.
@@ -242,11 +279,8 @@ def inpainting():
     :return: JSON response containing the generated image in base64 format or an error message.
     """
 
-    global progress_state
-
     try:
-        progress_state["value"] = 10  # Start at 10%
-
+        set_progress(0)
         # Get the base64 images and prompt from the request
         data = request.get_json()
         image_base64 = data.get('image_base64')
@@ -263,32 +297,44 @@ def inpainting():
             return jsonify({"error": "No prompt provided"}), 400
         enhanced_prompt = enhance_prompt(original_prompt)
 
-        progress_state["value"] = 30  # 30% after data received
-
         # Convert base64 to PIL Images
         image_data = base64.b64decode(image_base64)
         init_image = Image.open(BytesIO(image_data))
 
-        progress_state["value"] = 50  # 50% after images loaded
+        # Get the cached image if it exists
+        if style:
+            enhanced_style = STYLES[style]
+        else:
+            enhanced_style = style
+        cached = get_cached_inpainting(
+            prompt=original_prompt,
+            style_text=enhanced_style,
+            model="CIDAS/clipseg-rd64-refined",
+            mask_prompt=mask_prompt,
+            mask_data_base64=mask_data
+        )
+        if cached:
+            set_progress(100)
+            generated_b64, mask_b64 = cached
+            return jsonify({"generated_image": generated_b64, "mask_image": mask_b64, "from_cache": True})
 
         # Handle two cases: mask prompt (text) or mask image (drawing)
         if mask_data:
             # Decode mask image from drawing
             mask_image_data = base64.b64decode(mask_data)
             mask_image = Image.open(BytesIO(mask_image_data))
-            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_image, enhanced_prompt, style)
+            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_image, enhanced_prompt, original_prompt, style)
         elif mask_prompt:
             # Use text prompt for mask generation
-            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_prompt, enhanced_prompt, style)
+            result, mask_image = sd_cpu_inpainting.generate(init_image, mask_prompt, enhanced_prompt, original_prompt, style)
         else:
             return jsonify({"error": "No mask_prompt or mask_data provided"}), 400
 
-        progress_state["value"] = 100  # 100% complete
+        set_progress(100)
 
         return jsonify({"generated_image": result, "mask_image": mask_image})
 
     except Exception as e:
-        progress_state["value"] = 0
         return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
 
 
@@ -298,13 +344,13 @@ def get_progress():
     Endpoint to get the current progress of the image generation process.
     :return: JSON response containing the current progress value (0-100).
     """
-    global progress_state
-    return jsonify({"progress_value": progress_state["value"]})
+
+    return jsonify({"progress_value": get_progress_value()})
+
 
 @app.route('/generate/lora_finetuning', methods=['POST'])
 def generate_lora_finetuning():
     """Endpoint to perform LoRA fine-tuning based on a text prompt and a set of input images."""
-    global progress_state
 
     # Get the data from the request
     data = request.get_json()
@@ -332,5 +378,397 @@ def generate_lora_finetuning():
     })
 
 
+@app.route('/rank/ranking_images', methods=['POST'])
+def get_ranking_images():
+    """
+    Endpoint to rank images based on their metadata and a given criterion.
+    The client can specify the number of top-ranked images to return.
+
+    :param top_n: The number of top-ranked images to return (optional, default is 50).
+    :return: JSON response containing the ranked list of images or an error message.
+    """
+    try:
+        data = request.get_json()
+        top_n = data.get('top_n')
+        ranked_images = get_top_ranked_images(top_n=top_n)
+        return jsonify({"ranked_images": ranked_images})
+
+    except Exception as e:
+        return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
+
+
+# ─── HTML PAGES ───────────────────────────────────────────────────────────────────────
+
+@app.route('/')
+@app.route('/post')
+def prompt():
+    return render_template("page_create.html")
+
+@app.route('/inpainting')
+def inpainting():
+    return render_template("page_inpainting.html")
+
+@app.route('/publish')
+def publish_page():
+    return render_template("page4_publish.html")
+
+@app.route('/ranking')
+def ranking_page():
+    return render_template('page_ranking.html')
+
+@app.route('/avatar')
+def avatar_page():
+    return render_template('avatar.html')
+
+
+# ─── API GENERATE ────────────────────────────
+
+@app.route('/api/generate', methods=['POST'])
+def api_generate():
+    """
+    Reçoit le formulaire de page1_prompt.html,
+    génère 3 images et retourne un session_id.
+    """
+    try:
+        prompt = request.form.get('prompt', '')
+        prompt2 = request.form.get('prompt2', '')
+        if prompt2:
+            originalprompt = prompt + " || " + prompt2
+        else:
+            originalprompt = prompt
+        prompt2_type = request.form.get('prompt2_type', 'complementary')
+        mode = request.form.get('mode', 'text')
+        lora_weight = float(request.form.get('lora_weight', 0.75))
+        style = request.form.get('style') or None
+        txt2img_pipeline = request.form.get('txt2img_pipeline', 'instaflow')  # 'instaflow' or 'perflow'
+        if style and style not in STYLES:
+            style = None
+        if style:
+            enhanced_style = STYLES[style]
+        else:
+            enhanced_style = style
+
+        if not prompt:
+            return jsonify({"error": "Prompt manquant"}), 400
+
+        # Construction du prompt final
+        enhanced = enhance_prompt(prompt)
+        negative_prompt = None
+
+        if prompt2:
+            if prompt2_type == 'negative':
+                negative_prompt = prompt2
+            else:
+                enhanced = enhanced + ", " + prompt2
+
+        # Gestion LoRA
+        lora_file = request.files.get('lora_file')
+        tmp_lora_path = None
+        if lora_file and lora_file.filename:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(lora_file.filename)[1]) as tmp:
+                lora_file.save(tmp.name)
+                tmp_lora_path = tmp.name
+
+        # Gestion image de référence (mode images)
+        image_ref = None
+        if mode == 'images':
+            img_file = request.files.get('image1')
+            if img_file:
+                image_ref = Image.open(img_file.stream).convert("RGB")
+
+        # Génération de 3 images
+        generated_images = []
+
+        if tmp_lora_path:
+            # LoRA mode: all 3 images with txt2img_lora
+            for _ in range(3):
+                cached = get_cached_image(originalprompt, enhanced_style, "lcm", "txt2img-lora")
+                if cached:
+                    set_progress(100)
+                    img_b64 = cached
+                else:
+                    img_b64 = sd_cpu_txt2img_lora.generate(
+                        prompt=enhanced,
+                        originalprompt=originalprompt,
+                        safetensor=tmp_lora_path,
+                        weight=lora_weight,
+                        style=style
+                    )
+                generated_images.append(img_b64)
+
+        elif prompt2:
+            # Second prompt provided: all 3 use interpolation
+            if prompt2_type == 'negative':
+                prompt_a = enhanced
+                prompt_b = enhanced  # same prompt, negative handled separately
+            else:
+                prompt_a = enhanced
+                prompt_b = enhance_prompt(prompt2)
+
+            for _ in range(3):
+                cached_b64 = get_cached_interpolation(
+                    prompt=originalprompt,
+                    style_text=enhanced_style,
+                    fps=1
+                )
+
+                if cached_b64:
+                    set_progress(100)
+                    video_b64 = f"data:video/mp4;base64,{cached_b64}"
+                else:
+                    video_b64 = sd_cpu_text2img_interpol.generate_video(
+                        originalprompt=originalprompt,
+                        prompt_a=prompt_a,
+                        prompt_b=prompt_b,
+                        style=style,
+                        interpolation_option='single_prompt' if prompt2_type == 'negative' else 'two_prompts',
+                        num_frames=2,
+                        num_inference_steps=2,
+                        guidance_scale=1.0,
+                        fps=1
+                    )
+                generated_images.append(video_b64)
+
+        else:
+            # No LoRA, no second prompt: 3x txt2img
+            for _ in range(3):
+                if image_ref:
+                    cached = get_cached_image(originalprompt, enhanced_style, "lcm", "img2img")
+                    if cached:
+                        set_progress(100)
+                        img_b64 = cached
+                    else:
+                        img_b64 = sd_cpu_img2img.generate(
+                            init_image=image_ref,
+                            prompt=enhanced,
+                            originalprompt=originalprompt,
+                            style=style
+                        )
+                elif txt2img_pipeline == 'perflow':
+                    cached = get_cached_image(originalprompt, enhanced_style, "perflow", "txt2img")
+                    if cached:
+                        set_progress(100)
+                        img_b64 = cached
+                    else:
+                        img_b64 = sd_cpu_txt2img.generate_perflow(
+                            prompt=enhanced,
+                            originalprompt=originalprompt,
+                            style=style
+                        )
+                else:
+                    cached = get_cached_image(originalprompt, enhanced_style, "instaflow", "txt2img")
+                    if cached:
+                        set_progress(100)
+                        img_b64 = cached
+                    else:
+                        img_b64 = sd_cpu_txt2img.generate_instaflow(
+                            prompt=enhanced,
+                            originalprompt=originalprompt,
+                            style=style
+                        )
+                generated_images.append(img_b64)
+
+        # Nettoyage fichier LoRA temporaire
+        if tmp_lora_path and os.path.exists(tmp_lora_path):
+            os.remove(tmp_lora_path)
+
+        # Ranking — on garde uniquement la meilleure
+        ranked = rank_images(generated_images)
+        best_b64 = ranked[0]
+
+        # Sauvegarde session avec uniquement la meilleure image
+        session_id = str(uuid.uuid4())
+        sessions_store[session_id] = {
+            "prompt": prompt,
+            "images": [f"/api/image/{session_id}/0"],
+            "images_data": [best_b64],  # base64 — best of 3
+        }
+
+        return jsonify({"session_id": session_id})
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ─── API SESSION ────────────────────────────
+
+@app.route('/api/session/<session_id>', methods=['GET'])
+def api_session(session_id):
+    """Retourne les données d'une session (prompt + URLs des images)."""
+    data = sessions_store.get(session_id)
+    if not data:
+        return jsonify({"error": "Session introuvable"}), 404
+    return jsonify({
+        "prompt": data["prompt"],
+        "images": data["images"]
+    })
+
+
+# ─── API IMAGE ────────────────────────────────────
+
+@app.route('/api/image/<session_id>/<int:index>', methods=['GET'])
+def api_image(session_id, index):
+    """Retourne une image ou vidéo générée (base64 → binaire)."""
+    from flask import Response
+    data = sessions_store.get(session_id)
+    if not data or index >= len(data["images_data"]):
+        return jsonify({"error": "Image introuvable"}), 404
+
+    img_b64 = data["images_data"][index]
+
+    # Handle data URI prefix (e.g. "data:video/mp4;base64,..." or "data:image/png;base64,...")
+    if img_b64.startswith("data:"):
+        header, raw_b64 = img_b64.split(",", 1)
+        mime = header.split(";")[0].replace("data:", "")
+    else:
+        raw_b64 = img_b64
+        mime = "image/png"
+
+    img_bytes = base64.b64decode(raw_b64)
+    return Response(img_bytes, mimetype=mime)
+
+
+# ─── API INPAINT ─────────────────────────
+
+@app.route('/api/inpaint', methods=['POST'])
+def api_inpaint():
+    """
+    Reçoit l'image, le masque dessiné et le prompt de modification,
+    génère 3 nouvelles images et retourne un nouveau session_id.
+    """
+    try:
+        session_id = request.form.get('session_id')
+        image_url = request.form.get('image_url', '')
+        prompt = request.form.get('prompt', '')
+        mask_mode = request.form.get('mask_mode', 'draw')
+        mask_text = request.form.get('mask_text', '')
+        style = request.form.get('style') or None
+        if style and style not in STYLES:
+            style = None
+
+        if not prompt:
+            return jsonify({"error": "Prompt manquant"}), 400
+
+        # Récupération de l'image source depuis la session
+        # L'URL est de la forme /api/image/<session_id>/<index>
+        parts = image_url.strip('/').split('/')
+        src_session_id = parts[2] if len(parts) >= 4 else session_id
+        img_index = int(parts[3]) if len(parts) >= 4 else 0
+
+        src_data = sessions_store.get(src_session_id)
+        if not src_data:
+            return jsonify({"error": "Session source introuvable"}), 404
+
+        img_b64 = src_data["images_data"][img_index]
+        init_image = Image.open(BytesIO(base64.b64decode(img_b64))).convert("RGB")
+
+        # Récupération du masque
+        mask_file = request.files.get('mask')
+        mask_image = None
+        if mask_file:
+            mask_image = Image.open(mask_file.stream).convert("RGB")
+
+        enhanced_prompt = enhance_prompt(prompt)
+
+        # Get the cached inpainting result if it exists
+        if style:
+            enhanced_style = STYLES[style]
+        else:
+            enhanced_style = style
+
+        cached = get_cached_inpainting(
+            prompt=prompt,
+            style_text=enhanced_style,
+            model="CIDAS/clipseg-rd64-refined",
+            mask_prompt=mask_text if mask_mode == 'text' else None,
+            mask_data_base64=None
+        )
+        if cached:
+            generated_b64, mask_b64 = cached
+            new_session_id = str(uuid.uuid4())
+            sessions_store[new_session_id] = {
+                "prompt": prompt,
+                "images": [f"/api/image/{new_session_id}/0"],
+                "images_data": [generated_b64],
+            }
+            return jsonify({
+                "session_id": new_session_id,
+                "original_b64": img_b64,
+                "mask_b64": mask_b64,
+            })
+
+        # Génération inpainting — 3 variantes
+        generated_images = []
+        for _ in range(3):
+            result_b64, _ = sd_cpu_inpainting.generate(
+                init_image=init_image,
+                mask=mask_image,
+                prompt=enhanced_prompt,
+                originalprompt=prompt,
+                style=style
+            )
+            generated_images.append(result_b64)
+
+        # Ranking — on garde uniquement la meilleure variante
+        ranked = rank_images(generated_images)
+        best_b64 = ranked[0]
+
+        # Encode original image and mask for display in the frontend
+        orig_buf = BytesIO()
+        init_image.save(orig_buf, format="PNG")
+        orig_b64 = base64.b64encode(orig_buf.getvalue()).decode()
+
+        mask_b64 = None
+        if mask_image:
+            mask_buf = BytesIO()
+            mask_image.save(mask_buf, format="PNG")
+            mask_b64 = base64.b64encode(mask_buf.getvalue()).decode()
+
+        # Nouvelle session avec la meilleure image
+        new_session_id = str(uuid.uuid4())
+        sessions_store[new_session_id] = {
+            "prompt": prompt,
+            "images": [f"/api/image/{new_session_id}/0"],
+            "images_data": [best_b64],
+        }
+
+        return jsonify({
+            "session_id": new_session_id,
+            "original_b64": orig_b64,
+            "mask_b64": mask_b64,
+        })
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ─── API PUBLISH ────────────────────────────
+
+@app.route('/api/publish', methods=['POST'])
+def api_publish():
+    """Reçoit les données de publication et sauvegarde le post en base."""
+    try:
+        data = request.get_json()
+        session_id = data.get('session_id', '')
+        image_url = data.get('image_url', '')
+        caption = data.get('caption', '')
+
+        if not session_id or not image_url or not caption:
+            return jsonify({"error": "session_id, image_url et caption sont requis"}), 400
+
+        import user_consts as consts
+        post = {
+            "session_id": session_id,
+            "image_url": image_url,
+            "caption": caption,
+            "published_at": datetime.now(timezone.utc)
+        }
+        result = db[consts.MONGO_COLLECTION_POSTS].insert_one(post)
+        return jsonify({"success": True, "post_id": str(result.inserted_id)})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
 if __name__ == '__main__':
+    check_if_collection_exists_or_create()
     app.run(debug=True, port=5005)

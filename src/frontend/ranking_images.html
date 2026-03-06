@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Classement des images</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #0f0f13;
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 2rem;
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 1.5rem;
+            font-size: 1.8rem;
+            color: #c9a0ff;
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 2rem;
+            flex-wrap: wrap;
+        }
+
+        .controls label {
+            font-size: 0.95rem;
+            color: #aaa;
+        }
+
+        .controls input[type="number"] {
+            width: 80px;
+            padding: 0.4rem 0.6rem;
+            border-radius: 6px;
+            border: 1px solid #444;
+            background: #1e1e2e;
+            color: #e0e0e0;
+            font-size: 0.95rem;
+        }
+
+        #rankBtn {
+            padding: 0.6rem 1.8rem;
+            background: #7c3aed;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        #rankBtn:hover { background: #6d28d9; }
+        #rankBtn:disabled { background: #444; cursor: not-allowed; }
+
+        #status {
+            text-align: center;
+            min-height: 1.5rem;
+            margin-bottom: 1.5rem;
+            color: #a0a0c0;
+            font-size: 0.95rem;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 18px;
+            height: 18px;
+            border: 3px solid #555;
+            border-top-color: #c9a0ff;
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+            vertical-align: middle;
+            margin-right: 6px;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        #gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 1.2rem;
+        }
+
+        .card {
+            background: #1a1a2e;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid #2e2e4e;
+            transition: transform 0.2s, box-shadow 0.2s;
+            position: relative;
+        }
+
+        .card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 8px 24px rgba(124, 58, 237, 0.3);
+        }
+
+        .rank-badge {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            background: rgba(124, 58, 237, 0.85);
+            color: white;
+            border-radius: 5px;
+            padding: 2px 8px;
+            font-size: 0.78rem;
+            font-weight: bold;
+        }
+
+        .card img {
+            width: 100%;
+            aspect-ratio: 1;
+            object-fit: cover;
+            display: block;
+        }
+
+        .card-info {
+            padding: 0.6rem 0.8rem;
+        }
+
+        .score {
+            font-size: 0.9rem;
+            color: #c9a0ff;
+            font-weight: bold;
+        }
+
+        .filename {
+            font-size: 0.75rem;
+            color: #888;
+            margin-top: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        #error {
+            text-align: center;
+            color: #f87171;
+            display: none;
+        }
+
+        .card img { cursor: zoom-in; }
+
+        /* Lightbox */
+        #lightbox {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.88);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            gap: 0.8rem;
+            padding: 1.5rem;
+        }
+
+        #lightbox.open { display: flex; }
+
+        #lightbox img {
+            max-width: 90vw;
+            max-height: 80vh;
+            border-radius: 10px;
+            box-shadow: 0 0 60px rgba(124, 58, 237, 0.5);
+            object-fit: contain;
+        }
+
+        #lightbox-info {
+            color: #c9a0ff;
+            font-size: 0.95rem;
+            text-align: center;
+        }
+
+        #lightbox-close {
+            position: fixed;
+            top: 1rem;
+            right: 1.5rem;
+            font-size: 2rem;
+            color: #e0e0e0;
+            cursor: pointer;
+            background: none;
+            border: none;
+            line-height: 1;
+            transition: color 0.2s;
+        }
+
+        #lightbox-close:hover { color: #c9a0ff; }
+
+        #lightbox-nav {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .nav-btn {
+            background: rgba(124, 58, 237, 0.7);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            padding: 0.4rem 1.2rem;
+            font-size: 1.3rem;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .nav-btn:hover { background: #7c3aed; }
+        .nav-btn:disabled { background: #333; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <h1>🏆 Classement esthétique des images</h1>
+
+    <div class="controls">
+        <label for="topN">Nombre d'images à afficher :</label>
+        <input type="number" id="topN" value="50" min="1" max="500">
+        <button id="rankBtn" onclick="launchRanking()">Relancer le classement</button>
+    </div>
+
+    <div id="status"></div>
+    <div id="error"></div>
+    <div id="gallery"></div>
+
+    <!-- Lightbox -->
+    <div id="lightbox" role="dialog" aria-modal="true">
+        <button id="lightbox-close" onclick="closeLightbox()" title="Fermer (Échap)">✕</button>
+        <img id="lightbox-img" src="" alt="">
+        <div id="lightbox-info"></div>
+        <div id="lightbox-nav">
+            <button class="nav-btn" id="prevBtn" onclick="navigateLightbox(-1)">&#8592;</button>
+            <button class="nav-btn" id="nextBtn" onclick="navigateLightbox(1)">&#8594;</button>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:5005';
+        let rankedImages = [];
+        let currentIndex = 0;
+
+        function openLightbox(index) {
+            currentIndex = index;
+            updateLightbox();
+            document.getElementById('lightbox').classList.add('open');
+        }
+
+        function closeLightbox() {
+            document.getElementById('lightbox').classList.remove('open');
+            const existingVideo = document.getElementById('lightbox-video');
+            if (existingVideo) existingVideo.remove();
+            const img = document.getElementById('lightbox-img');
+            img.src = "";
+            img.style.display = "block";
+        }
+
+
+        function navigateLightbox(direction) {
+            currentIndex = Math.max(0, Math.min(rankedImages.length - 1, currentIndex + direction));
+            updateLightbox();
+        }
+
+        function updateLightbox() {
+            const item = rankedImages[currentIndex];
+            const filename = item.generated_at || item._id;
+
+            // Remove any existing video in lightbox
+            const existingVideo = document.getElementById('lightbox-video');
+            if (existingVideo) existingVideo.remove();
+
+            const img = document.getElementById('lightbox-img');
+
+            if (item.image.type === "video") {
+                img.style.display = "none";
+                img.src = "";
+                const video = document.createElement('video');
+                video.id = 'lightbox-video';
+                video.src = `data:video/mp4;base64,${item.image.blob}`;
+                video.autoplay = true;
+                video.muted = true;
+                video.loop = true;
+                video.controls = true;
+                video.style.cssText = 'max-width:90vw;max-height:80vh;border-radius:10px;box-shadow:0 0 60px rgba(124,58,237,0.5);object-fit:contain;';
+                img.insertAdjacentElement('afterend', video);
+            } else {
+                img.src = `data:image/png;base64,${item.image.blob}`;
+                img.style.display = "block";
+            }
+
+            document.getElementById('lightbox-info').textContent =
+                `#${currentIndex + 1} — ${filename} — Score : ${item.analysis?.score?.toFixed(4) || 'N/A'}`;
+            document.getElementById('prevBtn').disabled = currentIndex === 0;
+            document.getElementById('nextBtn').disabled = currentIndex === rankedImages.length - 1;
+        }
+
+        document.getElementById('lightbox').addEventListener('click', function(e) {
+            if (e.target === this) closeLightbox();
+        });
+
+        document.addEventListener('keydown', function(e) {
+            if (!document.getElementById('lightbox').classList.contains('open')) return;
+            if (e.key === 'Escape') closeLightbox();
+            if (e.key === 'ArrowLeft') navigateLightbox(-1);
+            if (e.key === 'ArrowRight') navigateLightbox(1);
+        });
+
+        async function launchRanking() {
+            const btn = document.getElementById('rankBtn');
+            const status = document.getElementById('status');
+            const errorDiv = document.getElementById('error');
+            const gallery = document.getElementById('gallery');
+            const topN = parseInt(document.getElementById('topN').value) || 50;
+
+            btn.disabled = true;
+            gallery.innerHTML = '';
+            rankedImages = [];
+            errorDiv.style.display = 'none';
+            status.innerHTML = '<span class="spinner"></span> Classement en cours, veuillez patienter…';
+
+            try {
+                const response = await fetch(`${API_BASE}/rank/ranking_images`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ top_n: topN })
+                });
+
+                if (!response.ok) {
+                    const err = await response.json();
+                    throw new Error(err.error || `Erreur HTTP ${response.status}`);
+                }
+
+                const data = await response.json();
+                rankedImages = data.ranked_images;
+
+                if (rankedImages.length === 0) {
+                    status.textContent = '📭 Aucune image dans la base de données.';
+                    return;
+                }
+
+                status.textContent = `✅ ${rankedImages.length} image(s) classée(s) par score esthétique`;
+
+                rankedImages.forEach((item, index) => {
+                    const card = document.createElement('div');
+                    card.className = 'card';
+
+                    card.innerHTML = `
+                        <span class="rank-badge">#${index + 1}</span>
+                        ${item.image.type === "video"
+                            ? `<video src="data:video/mp4;base64,${item.image.blob}" autoplay muted loop style="width:100%;aspect-ratio:1;object-fit:cover;display:block;"></video>`
+                            : `<img src="data:image/png;base64,${item.image.blob}" alt="item.image.name">`
+                        }
+                        <div class="card-info">
+                            <div class="score">Score: ${item.analysis.score}</div>
+                            <div class="filename">Name: ${item.image.name}</div>
+                        </div>
+                    `;
+
+                    const mediaEl = card.querySelector('img, video');
+                    if (mediaEl) mediaEl.addEventListener('click', () => openLightbox(index));
+                    gallery.appendChild(card);
+                });
+
+            } catch (err) {
+                status.textContent = '';
+                errorDiv.textContent = `❌ Erreur : ${err.message}`;
+                errorDiv.style.display = 'block';
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            launchRanking();
+        });
+    </script>
+
+</body>
+</html>
+

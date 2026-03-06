@@ -1,10 +1,8 @@
 from pymongo import MongoClient, ASCENDING, DESCENDING
+import user_consts as consts
 
-client = MongoClient("mongodb://localhost:27017/")
-db = client["sae25"]
-
-if "images" in db.list_collection_names():
-    db.drop_collection("images")
+client = MongoClient(consts.MONGO_URI)
+db = client[consts.MONGO_DB]
 
 validator = {
     "$jsonSchema": {
@@ -13,9 +11,11 @@ validator = {
         "properties": {
             "image": {
                 "bsonType": "object",
-                "required": ["blob"],
+                "required": ["blob", "name", "type"],
                 "properties": {
                     "blob": {"bsonType": "binData"},
+                    "name": {"bsonType": "string"},
+                    "type": {"bsonType": "string"} # e.g., "image" or "video"
                 }
             },
             "prompt": {
@@ -28,7 +28,7 @@ validator = {
                              "bsonType": "object",
                              "required": ["type", "text"],
                              "properties": {
-                                 "type": {"bsonType": "string"},
+                                 "type": {"bsonType": "string"}, # e.g., "main", "negative", "style"
                                  "text": {"bsonType": "string"}
                              }
                          }
@@ -86,11 +86,33 @@ validator = {
     }
 }
 
-db.create_collection("images", validator=validator)
 
-db.images.create_index([("analysis.aestheticScore", DESCENDING)])
-db.images.create_index([("analysis.cluster", ASCENDING)])
-db.images.create_index([("createdAt", DESCENDING)])
-db.images.create_index([("generation.seed", ASCENDING)])
+def check_if_collection_exists_or_create():
+    """
+    Check if the "images" collection exists in the MongoDB database, and if not, create it with the validator and index.
+    """
+    if consts.MONGO_COLLECTION not in db.list_collection_names():
+        db.create_collection(consts.MONGO_COLLECTION, validator=validator)
+        db.images.create_index([("analysis.score", ASCENDING)])
+        db.images.create_index([("analysis.ranking", ASCENDING)])
+        db.images.create_index([("analysis.cluster", ASCENDING)])
+        db.images.create_index([("generated_at", DESCENDING)])
+        print(f"Collection '{consts.MONGO_COLLECTION}' created with validation and indexes!")
 
-print("Collection 'images' créée avec validation et index !")
+    if consts.MONGO_COLLECTION_POSTS not in db.list_collection_names():
+        posts_validator = {
+            "$jsonSchema": {
+                "bsonType": "object",
+                "required": ["session_id", "image_url", "caption", "published_at"],
+                "properties": {
+                    "session_id": {"bsonType": "string"},
+                    "image_url":  {"bsonType": "string"},
+                    "caption":    {"bsonType": "string"},
+                    "published_at": {"bsonType": "date"}
+                }
+            }
+        }
+        db.create_collection(consts.MONGO_COLLECTION_POSTS, validator=posts_validator)
+        db[consts.MONGO_COLLECTION_POSTS].create_index([("published_at", DESCENDING)])
+        print(f"Collection '{consts.MONGO_COLLECTION_POSTS}' created with validation and indexes!")
+

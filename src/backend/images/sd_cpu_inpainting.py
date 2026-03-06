@@ -11,6 +11,7 @@ import torch
 from user_consts import STYLES
 from backend.utils import mongo
 from backend.utils.tagger import tag_image
+from backend.utils.progressbar import make_callback
 
 
 MODEL_NAME = "CIDAS/clipseg-rd64-refined"
@@ -18,7 +19,7 @@ processor = CLIPSegProcessor.from_pretrained(MODEL_NAME)
 model = CLIPSegForImageSegmentation.from_pretrained(MODEL_NAME)
 
 
-def generate(init_image: "Image.Image", mask, prompt: str, style: str = None, num_inference_steps: int = 4, guidance_scale: float = 1.0) -> tuple[str, str]:
+def generate(init_image: "Image.Image", mask, prompt: str, originalprompt : str, style: str = None, num_inference_steps: int = 4, guidance_scale: float = 1.0) -> tuple[str, str]:
     """
     Generate an image based on the given prompt and initial image using an img2img pipeline.
     The generated image is tagged with watermark and metadata before being stored in MongoDB.
@@ -61,6 +62,8 @@ def generate(init_image: "Image.Image", mask, prompt: str, style: str = None, nu
     if style:
         prompt = f"{prompt}, style: {STYLES[style]}"
 
+    callback = make_callback(num_inference_steps)
+
     # Generate the inpainted image using the inpainting pipeline
     result = inpainting_pipeline(
         image=init_image,
@@ -68,6 +71,7 @@ def generate(init_image: "Image.Image", mask, prompt: str, style: str = None, nu
         prompt=prompt,
         num_inference_steps=num_inference_steps,
         guidance_scale=guidance_scale,
+        callback_on_step_end=callback
     ).images[0]
 
     # Tag the generated image with watermark and metadata
@@ -82,15 +86,16 @@ def generate(init_image: "Image.Image", mask, prompt: str, style: str = None, nu
     if style: metadata["style"] = STYLES[style]
     if isinstance(mask, str):
         metadata["mask_prompt"] = mask_infos.get("mask_prompt")
-    result = tag_image(result, metadata)
+    result, pnginfo = tag_image(result, metadata)
 
     # Prepare prompts for MongoDB storage, including both the main prompt and the style if provided
-    prompts = [{"type": "main", "text": input_prompt}]
+    prompts = [{"type": "enhanced", "text": input_prompt}]
+    prompts.append({"type": "original", "text": originalprompt})
     if style: prompts.append({"type": "style", "text": STYLES[style]})
 
     # Convert PIL Image
     buffered_image = BytesIO()
-    result.save(buffered_image, format="PNG")
+    result.save(buffered_image, format="PNG", pnginfo=pnginfo)
     result_blob = Binary(buffered_image.getvalue()) # to bytes for MongoDB storage
     result_base64 = base64.b64encode(buffered_image.getvalue()).decode() # to base64 for the frontend
 

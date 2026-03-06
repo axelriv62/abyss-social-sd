@@ -8,9 +8,10 @@ from PIL import Image
 from user_consts import STYLES
 from backend.utils import mongo
 from backend.utils.tagger import tag_image
+from backend.utils.progressbar import make_callback
 
 
-def generate(init_image: "Image.Image", prompt: str, style: str = None, num_inference_steps: int = 4,
+def generate(init_image: "Image.Image", prompt: str, originalprompt : str, style: str = None, num_inference_steps: int = 4,
              guidance_scale: float = 1.0, strength: float = 0.5) -> str:
     """
     Generate an image based on the given prompt and initial image using an img2img pipeline.
@@ -34,13 +35,16 @@ def generate(init_image: "Image.Image", prompt: str, style: str = None, num_infe
     input_prompt = prompt
     if style: prompt = f"{prompt}, style: {STYLES[style]}"
 
+    callback = make_callback(num_inference_steps)
+
     # Generate the image using the img2img pipeline
     result = img_to_img_pipeline(
         image=init_image,
         prompt=prompt,
-        inference_steps=num_inference_steps,
+        num_inference_steps=num_inference_steps,
         guidance_scale=guidance_scale,
         strength=strength,
+        callback_on_step_end=callback
     ).images[0]
 
     # Tag the generated image with watermark and metadata
@@ -53,15 +57,16 @@ def generate(init_image: "Image.Image", prompt: str, style: str = None, num_infe
         "strength": strength,
     }
     if style: metadata["style"] = STYLES[style]
-    result = tag_image(result, metadata)
+    result, pnginfo = tag_image(result, metadata)
 
     # Prepare prompts for MongoDB storage, including both the main prompt and the style if provided
-    prompts = [{"type": "main", "text": input_prompt}]
+    prompts = [{"type": "enhanced", "text": input_prompt}]
+    prompts.append({"type": "original", "text": originalprompt})
     if style: prompts.append({"type": "style", "text": STYLES[style]})
 
     # Convert PIL Image
     buffered = BytesIO()
-    result.save(buffered, format="PNG")
+    result.save(buffered, format="PNG", pnginfo=pnginfo)
     result_blob = Binary(buffered.getvalue()) # to bytes for MongoDB storage
     result_base64 = base64.b64encode(buffered.getvalue()).decode() # to base64 for the frontend
 
