@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Créer un avatar</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            color: white;
+        }
+
+        /* ── Top bar ─────────────────────────────── */
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 18px 40px;
+            border-bottom: 1px solid rgba(255,255,255,0.07);
+            background: rgba(255,255,255,0.03);
+            backdrop-filter: blur(10px);
+            flex-shrink: 0;
+        }
+        .topbar h1 {
+            font-size: 1.5rem;
+            background: linear-gradient(90deg, #f472b6, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .topbar .subtitle {
+            font-size: 0.85rem;
+            color: rgba(255,255,255,0.4);
+        }
+        .nav-links { display: flex; gap: 12px; }
+        .nav-links a {
+            color: rgba(255,255,255,0.5);
+            text-decoration: none;
+            font-size: 0.85rem;
+            padding: 6px 14px;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+            transition: all 0.2s;
+        }
+        .nav-links a:hover { color: white; border-color: rgba(255,255,255,0.3); }
+        .nav-links a.active { color: white; border-color: #f472b6; background: rgba(244,114,182,0.1); }
+
+        /* ── Main two-column layout ──────────────── */
+        .workspace {
+            display: grid;
+            grid-template-columns: 420px 1fr;
+            gap: 0;
+            flex: 1;
+            min-height: 0;
+        }
+        @media (max-width: 900px) {
+            .workspace { grid-template-columns: 1fr; }
+        }
+
+        /* ── LEFT — form panel ───────────────────── */
+        .form-panel {
+            padding: 32px 28px;
+            overflow-y: auto;
+            border-right: 1px solid rgba(255,255,255,0.07);
+            background: rgba(255,255,255,0.02);
+        }
+        .section { margin-bottom: 22px; }
+        label {
+            display: block;
+            margin-bottom: 7px;
+            font-weight: 600;
+            font-size: 0.85rem;
+            color: rgba(255,255,255,0.75);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .badge {
+            display: inline-block;
+            background: rgba(244,114,182,0.2);
+            color: #f472b6;
+            font-size: 0.68rem;
+            padding: 2px 8px;
+            border-radius: 10px;
+            margin-left: 7px;
+            text-transform: none;
+            letter-spacing: 0;
+            font-weight: normal;
+            vertical-align: middle;
+        }
+        textarea {
+            width: 100%;
+            padding: 12px 14px;
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 12px;
+            color: white;
+            font-size: 0.95rem;
+            resize: vertical;
+            min-height: 90px;
+            transition: border-color 0.3s;
+            font-family: inherit;
+        }
+        textarea:focus { outline: none; border-color: #f472b6; }
+        textarea::placeholder { color: rgba(255,255,255,0.3); }
+
+        /* avatar suffix hint */
+        .suffix-hint {
+            margin-top: 8px;
+            padding: 10px 14px;
+            background: rgba(244,114,182,0.08);
+            border: 1px solid rgba(244,114,182,0.2);
+            border-radius: 10px;
+            font-size: 0.75rem;
+            color: rgba(244,114,182,0.8);
+            line-height: 1.5;
+        }
+        .suffix-hint strong { color: #f472b6; display: block; margin-bottom: 3px; }
+
+        .upload-box {
+            border: 2px dashed rgba(255,255,255,0.2);
+            border-radius: 12px;
+            padding: 18px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative;
+            overflow: hidden;
+        }
+        .upload-box:hover { border-color: #f472b6; background: rgba(244,114,182,0.05); }
+        .upload-box.has-file { border-color: #60a5fa; background: rgba(96,165,250,0.05); }
+        .upload-box input[type="file"] {
+            position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+        }
+        .upload-icon { font-size: 1.8rem; margin-bottom: 6px; }
+        .upload-label { font-size: 0.82rem; color: rgba(255,255,255,0.5); }
+        .upload-label strong { color: rgba(255,255,255,0.8); display: block; margin-bottom: 3px; }
+        .preview-img { width: 100%; max-height: 130px; object-fit: cover; border-radius: 8px; margin-top: 8px; display: none; }
+
+        .separator {
+            display: flex; align-items: center; margin: 18px 0; gap: 12px;
+            color: rgba(255,255,255,0.3); font-size: 0.82rem;
+        }
+        .separator::before, .separator::after {
+            content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.1);
+        }
+
+        select {
+            width: 100%;
+            padding: 10px 12px;
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 12px;
+            color: white;
+            font-size: 0.9rem;
+            font-family: inherit;
+            cursor: pointer;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='rgba(255,255,255,0.4)' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            transition: border-color 0.3s;
+        }
+        select:focus { outline: none; border-color: #f472b6; }
+        select option { background: #1a1a2e; color: white; }
+
+        .submit-btn {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #f472b6, #a78bfa);
+            border: none; border-radius: 14px; color: white;
+            font-size: 1rem; font-weight: 700; cursor: pointer;
+            transition: all 0.3s; letter-spacing: 0.4px;
+        }
+        .submit-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(244,114,182,0.4);
+        }
+        .submit-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+        /* ── RIGHT — result panel ────────────────── */
+        .result-panel {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px 32px;
+            gap: 24px;
+        }
+
+        .placeholder {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+            width: 100%;
+            max-width: 440px;
+            aspect-ratio: 1;
+            border: 2px dashed rgba(255,255,255,0.1);
+            border-radius: 24px;
+            background: rgba(255,255,255,0.02);
+            color: rgba(255,255,255,0.25);
+            text-align: center;
+            padding: 40px;
+        }
+        .placeholder-icon { font-size: 4rem; opacity: 0.4; }
+        .placeholder p { font-size: 1rem; line-height: 1.6; }
+        .placeholder small { font-size: 0.8rem; opacity: 0.6; }
+
+        .generating-state {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            width: 100%;
+            max-width: 440px;
+            aspect-ratio: 1;
+            border-radius: 24px;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.08);
+            justify-content: center;
+        }
+        .spinner {
+            width: 56px; height: 56px;
+            border: 3px solid rgba(244,114,182,0.2);
+            border-top-color: #f472b6;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .generating-state p { color: rgba(255,255,255,0.55); font-size: 0.95rem; }
+
+        .result-image-wrap {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+            width: 100%;
+            max-width: 440px;
+        }
+        .result-image-wrap img {
+            width: 100%;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            display: block;
+            /* avatar = format carré */
+            aspect-ratio: 1;
+            object-fit: cover;
+        }
+
+        .best-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(244,114,182,0.15);
+            border: 1px solid rgba(244,114,182,0.3);
+            color: #f472b6;
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-size: 0.82rem;
+        }
+
+        .result-actions {
+            display: flex;
+            gap: 12px;
+            width: 100%;
+            max-width: 440px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            flex: 1;
+            padding: 13px 20px;
+            border-radius: 12px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            border: none;
+            transition: all 0.3s;
+            min-width: 140px;
+            text-align: center;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #f472b6, #a78bfa);
+            color: white;
+        }
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(244,114,182,0.35);
+        }
+        .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+        .btn-secondary {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: rgba(255,255,255,0.7);
+        }
+        .btn-secondary:hover { background: rgba(255,255,255,0.1); color: white; }
+    </style>
+</head>
+<body>
+
+<!-- Top bar -->
+<div class="topbar">
+    <div>
+        <h1>👤 Créer un avatar</h1>
+        <div class="subtitle">Générez votre photo de profil avec l'IA</div>
+    </div>
+    <nav class="nav-links">
+        <a href="/post">🖼 Post</a>
+        <a href="/avatar" class="active">👤 Avatar</a>
+        <a href="/ranking">🏆 Classement</a>
+    </nav>
+</div>
+
+<!-- Two-column workspace -->
+<div class="workspace">
+
+    <!-- ── LEFT: form ── -->
+    <div class="form-panel">
+        <form id="promptForm" enctype="multipart/form-data">
+
+            <!-- Main prompt -->
+            <div class="section">
+                <label>Décrivez votre avatar <span class="badge">Obligatoire</span></label>
+                <textarea name="prompt" id="promptMain"
+                    placeholder="Décrivez votre avatar&#10;Ex : homme jeune, cheveux bruns, style réaliste, fond neutre"
+                    required></textarea>
+                <div class="suffix-hint">
+                    <strong>✨ Instructions avatar ajoutées automatiquement</strong>
+                    portrait avatar, head and shoulders, square format, centered face, neutral background, profile picture, soft lighting
+                </div>
+            </div>
+
+            <!-- Negative prompt -->
+            <div class="section">
+                <label>Prompt négatif <span class="badge">Optionnel</span></label>
+                <textarea name="prompt2" id="prompt2Field"
+                          placeholder="Ce que vous ne voulez PAS voir…&#10;Ex : lunettes, barbe, flou, déformé"
+                          style="min-height:65px; border-color: rgba(239,68,68,0.4);"></textarea>
+                <input type="hidden" name="prompt2_type" value="negative">
+                <p style="font-size:0.73rem; color:rgba(239,68,68,0.5); margin-top:5px;">
+                    🚫 Décrit ce que vous souhaitez <em>exclure</em> de l'avatar.
+                </p>
+            </div>
+
+            <div class="separator">Photo de référence</div>
+
+            <!-- Image de référence (optionnelle) -->
+            <div class="section">
+                <label>Photo de base <span class="badge">Optionnel</span></label>
+                <div class="upload-box" id="uploadBox1">
+                    <input type="file" name="image1" id="imageInput" accept="image/*"
+                           onchange="previewImage(this, 'preview1', 'uploadBox1')">
+                    <div class="upload-icon">📷</div>
+                    <div class="upload-label">
+                        <strong>Uploader une photo</strong>
+                        Cliquez pour charger une image de référence
+                    </div>
+                    <img class="preview-img" id="preview1" alt="preview">
+                </div>
+                <p style="font-size:0.73rem; color:rgba(255,255,255,0.35); margin-top:6px;">
+                    💡 Si une photo est fournie, le mode img2img sera utilisé automatiquement.
+                </p>
+            </div>
+
+            <div class="separator">Options</div>
+
+            <!-- Style -->
+            <div class="section">
+                <label>🎨 Style <span class="badge">Optionnel</span></label>
+                <select name="style" id="styleSelect">
+                    <option value="">— Aucun style —</option>
+                    <option value="anime">Anime</option>
+                    <option value="pixel_art">Pixel Art</option>
+                    <option value="watercolor">Watercolor</option>
+                    <option value="cyberpunk">Cyberpunk</option>
+                    <option value="fantasy">Fantasy</option>
+                    <option value="surrealism">Surrealism</option>
+                    <option value="steampunk">Steampunk</option>
+                    <option value="comic_book">Comic Book</option>
+                    <option value="impressionism">Impressionism</option>
+                    <option value="minimalism">Minimalism</option>
+                </select>
+            </div>
+
+            <button type="submit" class="submit-btn" id="submitBtn">
+                👤 Générer mon avatar
+            </button>
+
+        </form>
+    </div>
+
+    <!-- ── RIGHT: result ── -->
+    <div class="result-panel">
+
+        <!-- Placeholder -->
+        <div class="placeholder" id="placeholder">
+            <div class="placeholder-icon">👤</div>
+            <p>Votre avatar généré<br>apparaîtra ici</p>
+            <small>Remplissez le formulaire et cliquez sur<br><em>Générer mon avatar</em> pour commencer</small>
+        </div>
+
+        <!-- Spinner -->
+        <div class="generating-state" id="generatingState">
+            <div class="spinner"></div>
+            <p>⏳ Génération de 3 avatars + sélection automatique…</p>
+        </div>
+
+        <!-- Result -->
+        <div class="result-image-wrap" id="resultWrap">
+            <span class="best-badge" id="bestBadge" style="display:none">
+                ⭐ Meilleur avatar parmi 3 générés
+            </span>
+            <img id="resultImg" src="" alt="Avatar généré">
+            <div class="result-actions">
+                <button class="btn btn-secondary" id="btnInpaint" onclick="goToInpainting()">
+                    ✏️ Modifier
+                </button>
+                <button class="btn btn-primary" id="btnPublish" onclick="goToPublish()">
+                    📤 Publier
+                </button>
+                <button class="btn btn-secondary" onclick="resetForm()" style="flex:0; min-width:auto; padding:13px 16px;" title="Nouvelle génération">
+                    🔄
+                </button>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    /* ── Suffixe avatar ajouté automatiquement ──────────────── */
+    const AVATAR_SUFFIX = "portrait avatar, head and shoulders portrait, square format, centered face, neutral background, profile picture, symmetrical face, centered portrait, soft lighting, high quality profile picture";
+
+    let currentSessionId = null;
+    let currentImageUrl  = null;
+
+    /* ── Helpers ──────────────────────────────────────────────── */
+
+    function previewImage(input, previewId, boxId) {
+        const file = input.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = e => {
+            const preview = document.getElementById(previewId);
+            preview.src = e.target.result;
+            preview.style.display = 'block';
+            document.getElementById(boxId).classList.add('has-file');
+        };
+        reader.readAsDataURL(file);
+    }
+
+    /* ── Panel states ─────────────────────────────────────────── */
+
+    function showPlaceholder() {
+        document.getElementById('placeholder').style.display      = 'flex';
+        document.getElementById('generatingState').style.display  = 'none';
+        document.getElementById('resultWrap').style.display       = 'none';
+    }
+
+    function showGenerating() {
+        document.getElementById('placeholder').style.display      = 'none';
+        document.getElementById('generatingState').style.display  = 'flex';
+        document.getElementById('resultWrap').style.display       = 'none';
+    }
+
+    function showResult(imageUrl, isBest) {
+        document.getElementById('placeholder').style.display     = 'none';
+        document.getElementById('generatingState').style.display = 'none';
+        document.getElementById('resultImg').src                 = imageUrl;
+        document.getElementById('bestBadge').style.display       = isBest ? 'inline-flex' : 'none';
+        document.getElementById('resultWrap').style.display      = 'flex';
+    }
+
+    function resetForm() {
+        currentSessionId = null;
+        currentImageUrl  = null;
+        const btn = document.getElementById('submitBtn');
+        btn.disabled    = false;
+        btn.textContent = '👤 Générer mon avatar';
+        showPlaceholder();
+    }
+
+    /* ── Navigation ───────────────────────────────────────────── */
+
+    function goToInpainting() {
+        if (!currentSessionId || !currentImageUrl) return;
+        const imgUrl = encodeURIComponent(currentImageUrl);
+        window.location.href = `/inpainting?session_id=${currentSessionId}&img=${imgUrl}&gen=1`;
+    }
+
+    function goToPublish() {
+        if (!currentSessionId || !currentImageUrl) return;
+        const imgUrl = encodeURIComponent(currentImageUrl);
+        window.location.href = `/publish?session_id=${currentSessionId}&img=${imgUrl}`;
+    }
+
+    /* ── Form submit ──────────────────────────────────────────── */
+
+    document.getElementById('promptForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('submitBtn');
+        btn.disabled = true;
+        showGenerating();
+
+        const formData = new FormData(e.target);
+
+        /* ── Ajouter le suffixe avatar au prompt ── */
+        const userPrompt = formData.get('prompt') || '';
+        formData.set('prompt', userPrompt.trim() + ', ' + AVATAR_SUFFIX);
+
+        /* ── Détecter le mode selon présence d'image ── */
+        const imageFile = document.getElementById('imageInput').files[0];
+        formData.set('mode', imageFile ? 'images' : 'text');
+
+        try {
+            const res  = await fetch('/api/generate', { method: 'POST', body: formData });
+            const data = await res.json();
+
+            if (data.session_id) {
+                currentSessionId = data.session_id;
+
+                const sessionRes  = await fetch(`/api/session/${data.session_id}`);
+                const sessionData = await sessionRes.json();
+
+                currentImageUrl = sessionData.images?.[0] || `/api/image/${data.session_id}/0`;
+                const isBest    = (sessionData.images?.length === 1);
+
+                showResult(currentImageUrl, isBest);
+            } else {
+                alert('Erreur : ' + (data.error || 'Inconnue'));
+                showPlaceholder();
+            }
+        } catch (err) {
+            alert('Erreur réseau : ' + err.message);
+            showPlaceholder();
+        } finally {
+            btn.disabled    = false;
+            btn.textContent = '👤 Générer mon avatar';
+        }
+    });
+
+    // Init
+    showPlaceholder();
+</script>
+</body>
+</html>
+
