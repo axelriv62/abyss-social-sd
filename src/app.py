@@ -1,14 +1,15 @@
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, render_template
 from flask_cors import CORS
 import base64
 from io import BytesIO
 from PIL import Image
 import tempfile
 import os
+import uuid
 
 from user_consts import STYLES
 from init_db import check_if_collection_exists_or_create
-from backend.ranking.rank_images import get_top_ranked_images
+from backend.ranking.rank_images import get_top_ranked_images, rank_images
 from backend.images.text2img import sd_cpu_txt2img_lora
 from backend.prompt.prompt_engineering import enhance_prompt
 from backend.images import sd_cpu_text2img_interpol, sd_cpu_img2img, sd_cpu_inpainting
@@ -19,13 +20,17 @@ from backend.utils.cache import get_cached_image, get_cached_inpainting, get_cac
 from backend.utils.progressbar import set_progress
 from backend.utils.progressbar import get_progress as get_progress_value
 
-
-app = Flask(__name__)
+import os as _os
+app = Flask(__name__, template_folder=_os.path.join(_os.path.dirname(__file__), "templates"))
+app.secret_key = 'SECRET_KEY'
 CORS(app)
+# Stockage des sessions de génération en mémoire
+sessions_store = {}
 
+# ─── GENERATION ENDPOINTS ─────────────────────────────────────────────────────────────
 
 @app.route('/generate/text_to_image', methods=['POST'])
-def txt2img():
+def generate_txt2img():
     """
     Endpoint to generate an image based on a text prompt and an optional style.
     The client sends a text prompt, an optional style, and an optional model choice (default is 'instaflow').
@@ -72,7 +77,7 @@ def txt2img():
 
 
 @app.route('/generate/text_to_image_lora', methods=['POST'])
-def txt2img_lora():
+def generate_txt2img_lora():
     """
     Endpoint to generate an image based on a text prompt using a LoRA model.
     The client sends a text prompt and an optional style.
@@ -142,7 +147,7 @@ def txt2img_lora():
 
 
 @app.route('/generate/text_to_image_interpolation', methods=['POST'])
-def txt2img_interpolation():
+def generate_txt2img_interpolation():
     """
     Endpoint to generate a video by interpolating between two text prompts.
     The client sends a text prompt, an optional style, and an interpolation option.
@@ -205,7 +210,7 @@ def txt2img_interpolation():
 
 
 @app.route('/generate/image_to_image', methods=['POST'])
-def img2img():
+def generate_img2img():
     """
     Endpoint to generate an image based on an initial image and a prompt.
     The client sends a base64-encoded image, a text prompt, and an optional style.
@@ -261,7 +266,7 @@ def img2img():
 
 
 @app.route('/generate/inpainting', methods=['POST'])
-def inpainting():
+def generate_inpainting():
     """
     Endpoint to perform inpainting on an image based on a prompt and a mask.
     The client sends a base64-encoded initial image, a base64-encoded mask image, and a text prompt.
@@ -388,6 +393,246 @@ def get_ranking_images():
 
     except Exception as e:
         return jsonify({"error": f"Error while processing the request: {str(e)}"}), 500
+
+
+# ─── HTML PAGES ───────────────────────────────────────────────────────────────────────
+
+@app.route('/')
+@app.route('/post')
+def prompt():
+    return render_template("page_create.html")
+
+@app.route('/inpainting')
+def inpainting():
+    return render_template("page_inpainting.html")
+
+@app.route('/publish')
+def publish_page():
+    return render_template("page4_publish.html")
+
+@app.route('/ranking')
+def ranking_page():
+    return render_template('page_ranking.html')
+
+
+# ─── API GENERATE ────────────────────────────
+
+@app.route('/api/generate', methods=['POST'])
+def api_generate():
+    """
+    Reçoit le formulaire de page1_prompt.html,
+    génère 3 images et retourne un session_id.
+    """
+    try:
+        prompt = request.form.get('prompt', '')
+        prompt2 = request.form.get('prompt2', '')
+        prompt2_type = request.form.get('prompt2_type', 'complementary')
+        mode = request.form.get('mode', 'text')
+        lora_weight = float(request.form.get('lora_weight', 0.75))
+        style = request.form.get('style') or None
+        if style and style not in STYLES:
+            style = None
+
+        if not prompt:
+            return jsonify({"error": "Prompt manquant"}), 400
+
+        # Construction du prompt final
+        enhanced = enhance_prompt(prompt)
+        negative_prompt = None
+
+        if prompt2:
+            if prompt2_type == 'negative':
+                negative_prompt = prompt2
+            else:
+                enhanced = enhanced + ", " + prompt2
+
+        # Gestion LoRA
+        lora_file = request.files.get('lora_file')
+        tmp_lora_path = None
+        if lora_file and lora_file.filename:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(lora_file.filename)[1]) as tmp:
+                lora_file.save(tmp.name)
+                tmp_lora_path = tmp.name
+
+        # Gestion image de référence (mode images)
+        image_ref = None
+        if mode == 'images':
+            img_file = request.files.get('image1')
+            if img_file:
+                image_ref = Image.open(img_file.stream).convert("RGB")
+
+        # Génération de 3 images
+        generated_images = []
+        for _ in range(3):
+            if tmp_lora_path:
+                img_b64 = sd_cpu_txt2img_lora.generate(
+                    prompt=enhanced,
+                    safetensor=tmp_lora_path,
+                    weight=lora_weight,
+                    style=style
+                )
+            elif image_ref:
+                img_b64 = sd_cpu_img2img.generate(
+                    init_image=image_ref,
+                    prompt=enhanced,
+                    style=style
+                )
+            else:
+                img_b64 = sd_cpu_txt2img.generate_instaflow(
+                    prompt=enhanced,
+                    style=style
+                )
+            generated_images.append(img_b64)
+
+        # Nettoyage fichier LoRA temporaire
+        if tmp_lora_path and os.path.exists(tmp_lora_path):
+            os.remove(tmp_lora_path)
+
+        # Ranking des 3 images — on garde uniquement la meilleure
+        ranked = rank_images(generated_images)
+        best_b64 = ranked[0]
+
+        # Sauvegarde session avec uniquement la meilleure image
+        session_id = str(uuid.uuid4())
+        sessions_store[session_id] = {
+            "prompt": prompt,
+            "images": [f"/api/image/{session_id}/0"],
+            "images_data": [best_b64],  # base64 — best of 3
+        }
+
+        return jsonify({"session_id": session_id})
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ─── API SESSION ────────────────────────────
+
+@app.route('/api/session/<session_id>', methods=['GET'])
+def api_session(session_id):
+    """Retourne les données d'une session (prompt + URLs des images)."""
+    data = sessions_store.get(session_id)
+    if not data:
+        return jsonify({"error": "Session introuvable"}), 404
+    return jsonify({
+        "prompt": data["prompt"],
+        "images": data["images"]
+    })
+
+
+# ─── API IMAGE ────────────────────────────────────
+
+@app.route('/api/image/<session_id>/<int:index>', methods=['GET'])
+def api_image(session_id, index):
+    """Retourne une image générée (base64 → PNG)."""
+    from flask import Response
+    data = sessions_store.get(session_id)
+    if not data or index >= len(data["images_data"]):
+        return jsonify({"error": "Image introuvable"}), 404
+
+    img_b64 = data["images_data"][index]
+    img_bytes = base64.b64decode(img_b64)
+    return Response(img_bytes, mimetype='image/png')
+
+
+# ─── API INPAINT ─────────────────────────
+
+@app.route('/api/inpaint', methods=['POST'])
+def api_inpaint():
+    """
+    Reçoit l'image, le masque dessiné et le prompt de modification,
+    génère 3 nouvelles images et retourne un nouveau session_id.
+    """
+    try:
+        session_id = request.form.get('session_id')
+        image_url = request.form.get('image_url', '')
+        prompt = request.form.get('prompt', '')
+        mask_mode = request.form.get('mask_mode', 'draw')
+        mask_text = request.form.get('mask_text', '')
+        style = request.form.get('style') or None
+        if style and style not in STYLES:
+            style = None
+
+        if not prompt:
+            return jsonify({"error": "Prompt manquant"}), 400
+
+        # Récupération de l'image source depuis la session
+        # L'URL est de la forme /api/image/<session_id>/<index>
+        parts = image_url.strip('/').split('/')
+        src_session_id = parts[2] if len(parts) >= 4 else session_id
+        img_index = int(parts[3]) if len(parts) >= 4 else 0
+
+        src_data = sessions_store.get(src_session_id)
+        if not src_data:
+            return jsonify({"error": "Session source introuvable"}), 404
+
+        img_b64 = src_data["images_data"][img_index]
+        init_image = Image.open(BytesIO(base64.b64decode(img_b64))).convert("RGB")
+
+        # Récupération du masque
+        mask_file = request.files.get('mask')
+        mask_image = None
+        if mask_file:
+            mask_image = Image.open(mask_file.stream).convert("RGB")
+
+        enhanced_prompt = enhance_prompt(prompt)
+
+        # Génération inpainting — 3 variantes
+        generated_images = []
+        for _ in range(3):
+            result_b64, _ = sd_cpu_inpainting.generate(
+                init_image=init_image,
+                mask=mask_image,
+                prompt=enhanced_prompt,
+                style=style
+            )
+            generated_images.append(result_b64)
+
+        # Ranking — on garde uniquement la meilleure variante
+        ranked = rank_images(generated_images)
+        best_b64 = ranked[0]
+
+        # Encode original image and mask for display in the frontend
+        orig_buf = BytesIO()
+        init_image.save(orig_buf, format="PNG")
+        orig_b64 = base64.b64encode(orig_buf.getvalue()).decode()
+
+        mask_b64 = None
+        if mask_image:
+            mask_buf = BytesIO()
+            mask_image.save(mask_buf, format="PNG")
+            mask_b64 = base64.b64encode(mask_buf.getvalue()).decode()
+
+        # Nouvelle session avec la meilleure image
+        new_session_id = str(uuid.uuid4())
+        sessions_store[new_session_id] = {
+            "prompt": prompt,
+            "images": [f"/api/image/{new_session_id}/0"],
+            "images_data": [best_b64],
+        }
+
+        return jsonify({
+            "session_id": new_session_id,
+            "original_b64": orig_b64,
+            "mask_b64": mask_b64,
+        })
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ─── API PUBLISH ────────────────────────────
+
+@app.route('/api/publish', methods=['POST'])
+def api_publish():
+    """Reçoit les données de publication et simule la publication."""
+    try:
+        data = request.get_json()
+        #TODO: sauvegarder en base (pour l'instant on simule un succès)
+        print(f"[PUBLISH] user={data.get('username')} | caption={data.get('caption')[:30]}...")
+        return jsonify({"success": True})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 
 if __name__ == '__main__':

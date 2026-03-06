@@ -5,7 +5,7 @@ PROJECT_PATH = ".."
 
 # Input directory for LoRA weights and other resources
 IN_FOLDER = os.path.join(PROJECT_PATH, "in")
-WATERMARK_PATH = "/home/axel/Projects/sae/stable-diffusion/in/watermark.png"
+WATERMARK_PATH = "../in/watermark.png"
 
 # MongoDB connection details for storing generated images and videos
 MONGO_URI = "mongodb://localhost:27017/"

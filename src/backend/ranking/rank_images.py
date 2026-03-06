@@ -10,7 +10,6 @@ from torchvision.transforms import functional as TF
 import torch
 import open_clip
 import imageio
-import numpy as np
 
 from backend.ranking.simulacra_fit_linear_model import AestheticMeanPredictionLinearModel
 from backend.utils import mongo
@@ -40,7 +39,7 @@ model.load_state_dict(
 model = model.to(device)
 
 
-def _extract_first_frame(mp4_bytes: bytes) -> Image.Image | None:
+def extract_first_frame(mp4_bytes: bytes) -> Image.Image | None:
     """
     Extract the first frame of an MP4 blob as a PIL Image.
     It is used for scoring videos based on their first frame since the model is designed for images.
@@ -64,7 +63,7 @@ def _extract_first_frame(mp4_bytes: bytes) -> Image.Image | None:
             os.remove(tmp_path)
 
 
-def _compute_score(img: Image.Image) -> float:
+def compute_score(img: Image.Image) -> float:
     """
     Preprocess the image for CLIP and compute the aesthetic score using the linear model
     """
@@ -80,36 +79,49 @@ def _compute_score(img: Image.Image) -> float:
     return model(clip_image_embed).item()
 
 
-def rank_images(images: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def rank_images(images_b64: list[str]) -> list[str]:
     """
-    Rank the images (and videos) in the MongoDB collection based on their aesthetic scores.
+    Score a list of base64-encoded images (PNG/JPEG or MP4) and return them
+    sorted from best to worst aesthetic score.
     Videos are scored using their first frame because the model is designed for images.
+    Scores and rankings are also persisted to MongoDB for all currently stored images.
 
-    :param top_n: The number of top-ranked items to return (default is 50)
-    :return: A list of documents from MongoDB sorted by ranking.
+    :param images_b64: List of base64-encoded image/video strings.
+    :return: The same list re-ordered from highest to lowest aesthetic score.
     """
-    for image in images:
-        img_blob_bytes = base64.b64decode(image['image']['blob'])
-
-        if image['image']['type'] == 'video':
-            # Extract the first frame and score it
-            first_frame = _extract_first_frame(img_blob_bytes)
-            score = _compute_score(first_frame) if first_frame is not None else 0.0
+    scored = []
+    for img_b64 in images_b64:
+        img_bytes = base64.b64decode(img_b64)
+        # Detect MP4 by magic bytes (ftyp box)
+        is_video = img_bytes[4:8] == b'ftyp' or img_bytes[:4] == b'\x00\x00\x00\x18'
+        if is_video:
+            first_frame = extract_first_frame(img_bytes)
+            score = compute_score(first_frame) if first_frame is not None else 0.0
         else:
             try:
-                img = Image.open(BytesIO(img_blob_bytes)).convert('RGB')
-                score = _compute_score(img)
+                img = Image.open(BytesIO(img_bytes)).convert('RGB')
+                score = compute_score(img)
             except Exception:
                 score = 0.0
+        scored.append((img_b64, score))
 
-        mongo.update_image_analysis(image_id=image["_id"], score=score)
+    scored.sort(key=lambda x: x[1], reverse=True)
 
-    # After updating all scores, we need to retrieve the images again to compute their rankings based on the scores
+    # Créer un mapping blob -> score pour retrouver le score de chaque image MongoDB
+    score_map = {img_b64: score for img_b64, score in scored}
+
+    # Persister score ET ranking pour toutes les images dans MongoDB
     all_images = mongo.get_all_images()
-    sorted_images = sorted(all_images, key=lambda x: x.get("analysis", {}).get("score", 0), reverse=True)
-    for rank, image in enumerate(sorted_images, start=1):
+    for image in all_images:
+        blob = image.get("image", {}).get("blob")
+        if blob and blob in score_map:
+            mongo.update_image_analysis(image_id=image["_id"], score=score_map[blob])
+
+    all_sorted = sorted(all_images, key=lambda x: score_map.get(x.get("image", {}).get("blob"), 0), reverse=True)
+    for rank, image in enumerate(all_sorted, start=1):
         mongo.update_image_analysis(image_id=image["_id"], ranking=rank)
 
+    return [img_b64 for img_b64, _ in scored]
 
 def get_top_ranked_images(top_n: int = 50) -> list[dict[str, Any]]:
     """
@@ -127,7 +139,8 @@ def get_top_ranked_images(top_n: int = 50) -> list[dict[str, Any]]:
     if not list_images:
         return []
 
-    # Return the top_n images sorted by ranking order in the MongoDB collection
-    rank_images(list_images)
+    # Extract base64 blobs and pass them to rank_images
+    images_b64 = [img["image"]["blob"] for img in list_images]
+    rank_images(images_b64)
     ranked_images = mongo.get_all_images(by_rank=True, rank=top_n)
     return ranked_images
