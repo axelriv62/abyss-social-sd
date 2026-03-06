@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from flask import Flask, jsonify, request, render_template
 from flask_cors import CORS
 import base64
@@ -8,7 +10,7 @@ import os
 import uuid
 
 from user_consts import STYLES
-from init_db import check_if_collection_exists_or_create
+from init_db import check_if_collection_exists_or_create, db
 from backend.ranking.rank_images import get_top_ranked_images, rank_images
 from backend.images.text2img import sd_cpu_txt2img_lora
 from backend.prompt.prompt_engineering import enhance_prompt
@@ -438,6 +440,7 @@ def api_generate():
         mode = request.form.get('mode', 'text')
         lora_weight = float(request.form.get('lora_weight', 0.75))
         style = request.form.get('style') or None
+        txt2img_pipeline = request.form.get('txt2img_pipeline', 'instaflow')  # 'instaflow' or 'perflow'
         if style and style not in STYLES:
             style = None
         if style:
@@ -475,8 +478,10 @@ def api_generate():
 
         # Génération de 3 images
         generated_images = []
-        for _ in range(3):
-            if tmp_lora_path:
+
+        if tmp_lora_path:
+            # LoRA mode: all 3 images with txt2img_lora
+            for _ in range(3):
                 cached = get_cached_image(originalprompt, enhanced_style, "lcm", "txt2img-lora")
                 if cached:
                     set_progress(100)
@@ -489,36 +494,74 @@ def api_generate():
                         weight=lora_weight,
                         style=style
                     )
-            elif image_ref:
-                cached = get_cached_image(originalprompt, enhanced_style, "lcm", "img2img")
-                if cached:
-                    set_progress(100)
-                    img_b64 = cached
-                else:
-                    img_b64 = sd_cpu_img2img.generate(
-                        init_image=image_ref,
-                        prompt=enhanced,
-                        originalprompt=originalprompt,
-                        style=style
-                    )
+                generated_images.append(img_b64)
+
+        elif prompt2:
+            # Second prompt provided: all 3 use interpolation
+            if prompt2_type == 'negative':
+                prompt_a = enhanced
+                prompt_b = enhanced  # same prompt, negative handled separately
             else:
-                cached = get_cached_image(originalprompt, enhanced_style, "instaflow", "txt2img")
-                if cached:
-                    set_progress(100)
-                    img_b64 = cached
+                prompt_a = enhanced
+                prompt_b = enhance_prompt(prompt2)
+
+            for _ in range(3):
+                video_b64 = sd_cpu_text2img_interpol.generate_video(
+                    prompt_a=prompt_a,
+                    prompt_b=prompt_b,
+                    style=style,
+                    interpolation_option='single_prompt' if prompt2_type == 'negative' else 'two_prompts',
+                    num_frames=2,
+                    num_inference_steps=2,
+                    guidance_scale=1.0,
+                    fps=1
+                )
+                generated_images.append(video_b64)
+
+        else:
+            # No LoRA, no second prompt: 3x txt2img
+            for _ in range(3):
+                if image_ref:
+                    cached = get_cached_image(originalprompt, enhanced_style, "lcm", "img2img")
+                    if cached:
+                        set_progress(100)
+                        img_b64 = cached
+                    else:
+                        img_b64 = sd_cpu_img2img.generate(
+                            init_image=image_ref,
+                            prompt=enhanced,
+                            originalprompt=originalprompt,
+                            style=style
+                        )
+                elif txt2img_pipeline == 'perflow':
+                    cached = get_cached_image(originalprompt, enhanced_style, "perflow", "txt2img")
+                    if cached:
+                        set_progress(100)
+                        img_b64 = cached
+                    else:
+                        img_b64 = sd_cpu_txt2img.generate_perflow(
+                            prompt=enhanced,
+                            originalprompt=originalprompt,
+                            style=style
+                        )
                 else:
-                    img_b64 = sd_cpu_txt2img.generate_instaflow(
-                        prompt=enhanced,
-                        originalprompt=originalprompt,
-                        style=style
-                    )
-            generated_images.append(img_b64)
+                    cached = get_cached_image(originalprompt, enhanced_style, "instaflow", "txt2img")
+                    if cached:
+                        set_progress(100)
+                        img_b64 = cached
+                    else:
+                        img_b64 = sd_cpu_txt2img.generate_instaflow(
+                            prompt=enhanced,
+                            originalprompt=originalprompt,
+                            style=style
+                        )
+                generated_images.append(img_b64)
 
         # Nettoyage fichier LoRA temporaire
         if tmp_lora_path and os.path.exists(tmp_lora_path):
             os.remove(tmp_lora_path)
 
-        # Ranking des 3 images — on garde uniquement la meilleure
+        # Ranking — on garde uniquement la meilleure
         ranked = rank_images(generated_images)
         best_b64 = ranked[0]
 
@@ -554,15 +597,24 @@ def api_session(session_id):
 
 @app.route('/api/image/<session_id>/<int:index>', methods=['GET'])
 def api_image(session_id, index):
-    """Retourne une image générée (base64 → PNG)."""
+    """Retourne une image ou vidéo générée (base64 → binaire)."""
     from flask import Response
     data = sessions_store.get(session_id)
     if not data or index >= len(data["images_data"]):
         return jsonify({"error": "Image introuvable"}), 404
 
     img_b64 = data["images_data"][index]
-    img_bytes = base64.b64decode(img_b64)
-    return Response(img_bytes, mimetype='image/png')
+
+    # Handle data URI prefix (e.g. "data:video/mp4;base64,..." or "data:image/png;base64,...")
+    if img_b64.startswith("data:"):
+        header, raw_b64 = img_b64.split(",", 1)
+        mime = header.split(";")[0].replace("data:", "")
+    else:
+        raw_b64 = img_b64
+        mime = "image/png"
+
+    img_bytes = base64.b64decode(raw_b64)
+    return Response(img_bytes, mimetype=mime)
 
 
 # ─── API INPAINT ─────────────────────────
@@ -655,12 +707,25 @@ def api_inpaint():
 
 @app.route('/api/publish', methods=['POST'])
 def api_publish():
-    """Reçoit les données de publication et simule la publication."""
+    """Reçoit les données de publication et sauvegarde le post en base."""
     try:
         data = request.get_json()
-        #TODO: sauvegarder en base (pour l'instant on simule un succès)
-        print(f"[PUBLISH] user={data.get('username')} | caption={data.get('caption')[:30]}...")
-        return jsonify({"success": True})
+        session_id = data.get('session_id', '')
+        image_url = data.get('image_url', '')
+        caption = data.get('caption', '')
+
+        if not session_id or not image_url or not caption:
+            return jsonify({"error": "session_id, image_url et caption sont requis"}), 400
+
+        import user_consts as consts
+        post = {
+            "session_id": session_id,
+            "image_url": image_url,
+            "caption": caption,
+            "published_at": datetime.now(timezone.utc)
+        }
+        result = db[consts.MONGO_COLLECTION_POSTS].insert_one(post)
+        return jsonify({"success": True, "post_id": str(result.inserted_id)})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 

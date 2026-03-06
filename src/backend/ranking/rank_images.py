@@ -91,7 +91,9 @@ def rank_images(images_b64: list[str]) -> list[str]:
     """
     scored = []
     for img_b64 in images_b64:
-        img_bytes = base64.b64decode(img_b64)
+        # Strip data URI prefix if present (e.g. "data:video/mp4;base64,..." or "data:image/png;base64,...")
+        raw_b64 = img_b64.split(",", 1)[1] if img_b64.startswith("data:") else img_b64
+        img_bytes = base64.b64decode(raw_b64)
         # Detect MP4 by magic bytes (ftyp box)
         is_video = img_bytes[4:8] == b'ftyp' or img_bytes[:4] == b'\x00\x00\x00\x18'
         if is_video:

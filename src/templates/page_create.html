@@ -446,6 +446,23 @@
                 </select>
             </div>
 
+            <!-- Pipeline selector (only visible when no prompt2 and no LoRA) -->
+            <div class="section" id="pipelineSection">
+                <label>⚙️ Pipeline txt2img <span class="badge">Optionnel</span></label>
+                <div class="mode-tabs">
+                    <div class="mode-tab active" id="tab-instaflow" onclick="switchPipeline('instaflow', this)">
+                        ⚡ InstaFlow
+                    </div>
+                    <div class="mode-tab" id="tab-perflow" onclick="switchPipeline('perflow', this)">
+                        🌊 PeRFlow
+                    </div>
+                </div>
+                <input type="hidden" name="txt2img_pipeline" id="txt2imgPipeline" value="instaflow">
+                <p style="font-size:0.73rem; color:rgba(255,255,255,0.35); margin-top:5px;" id="pipelineHint">
+                    ⚡ <em>InstaFlow</em> : génération ultra-rapide en 1 étape.
+                </p>
+            </div>
+
             <!-- LoRA -->
             <div class="lora-section">
                 <div class="lora-header">
@@ -501,7 +518,8 @@
             <span class="best-badge" id="bestBadge" style="display:none">
                 ⭐ Meilleure image parmi 3 générées
             </span>
-            <img id="resultImg" src="" alt="Image générée">
+            <img id="resultImg" src="" alt="Image générée" style="display:none">
+            <video id="resultVideo" src="" autoplay muted loop style="display:none; max-width:100%; border-radius:12px;"></video>
             <div class="result-actions">
                 <button class="btn btn-secondary" id="btnInpaint" onclick="goToInpainting()">
                     ✏️ Modifier
@@ -531,6 +549,7 @@
         el.classList.add('active');
         document.getElementById('mode-' + mode).classList.add('active');
         currentMode = mode;
+        updatePipelineVisibility();
     }
 
     function previewImage(input, previewId, boxId) {
@@ -552,6 +571,7 @@
         btn.classList.toggle('active');
         content.classList.toggle('visible');
         btn.textContent = content.classList.contains('visible') ? 'Désactiver' : 'Activer';
+        updatePipelineVisibility();
     }
 
     function switchPromptType(type) {
@@ -571,6 +591,26 @@
             hint.innerHTML = '💡 Décrit ce que vous souhaitez <em>ajouter</em> à la génération.';
             hint.style.color = 'rgba(255,255,255,0.35)';
         }
+    }
+
+    function switchPipeline(pipeline, el) {
+        document.getElementById('txt2imgPipeline').value = pipeline;
+        document.querySelectorAll('#pipelineSection .mode-tab').forEach(t => t.classList.remove('active'));
+        el.classList.add('active');
+        const hint = document.getElementById('pipelineHint');
+        if (pipeline === 'perflow') {
+            hint.innerHTML = '🌊 <em>PeRFlow</em> : génération en 8 étapes, qualité accrue.';
+        } else {
+            hint.innerHTML = '⚡ <em>InstaFlow</em> : génération ultra-rapide en 1 étape.';
+        }
+    }
+
+    function updatePipelineVisibility() {
+        const hasPrompt2 = document.getElementById('prompt2Field').value.trim() !== '';
+        const loraActive = document.getElementById('loraContent').classList.contains('visible');
+        const inImagesMode = currentMode === 'images';
+        const section = document.getElementById('pipelineSection');
+        section.style.display = (hasPrompt2 || loraActive || inImagesMode) ? 'none' : '';
     }
 
     function onLoraFileChange(input) {
@@ -595,9 +635,32 @@
     function showResult(imageUrl, prompt, isBest) {
         document.getElementById('placeholder').style.display = 'none';
         document.getElementById('generatingState').style.display = 'none';
-
-        document.getElementById('resultImg').src = imageUrl;
         document.getElementById('bestBadge').style.display = isBest ? 'inline-flex' : 'none';
+
+        // Detect video vs image by checking Content-Type
+        fetch(imageUrl, { method: 'HEAD' }).then(r => {
+            const ct = r.headers.get('Content-Type') || '';
+            const isVideo = ct.startsWith('video/');
+            const imgEl      = document.getElementById('resultImg');
+            const vidEl      = document.getElementById('resultVideo');
+            const btnInpaint = document.getElementById('btnInpaint');
+            if (isVideo) {
+                imgEl.style.display = 'none';
+                vidEl.src = imageUrl;
+                vidEl.style.display = 'block';
+                btnInpaint.style.display = 'none';
+            } else {
+                vidEl.style.display = 'none';
+                imgEl.src = imageUrl;
+                imgEl.style.display = 'block';
+                btnInpaint.style.display = '';
+            }
+        }).catch(() => {
+            // Fallback: just try as image
+            document.getElementById('resultImg').src = imageUrl;
+            document.getElementById('resultImg').style.display = 'block';
+            document.getElementById('btnInpaint').style.display = '';
+        });
 
         document.getElementById('resultWrap').style.display = 'flex';
     }
@@ -607,6 +670,7 @@
         currentImageUrl  = null;
         document.querySelector('.submit-btn').disabled = false;
         document.querySelector('.submit-btn').textContent = '🚀 Générer';
+        document.getElementById('btnInpaint').style.display = '';
         showPlaceholder();
     }
 
@@ -660,12 +724,15 @@
             showPlaceholder();
         } finally {
             btn.disabled = false;
-            btn.textContent = '🚀 Générer & sélectionner la meilleure image';
+            btn.textContent = '🚀 Générer';
         }
     });
 
     // Init
     showPlaceholder();
+    updatePipelineVisibility();
+
+    document.getElementById('prompt2Field').addEventListener('input', updatePipelineVisibility);
 </script>
 </body>
 </html>
