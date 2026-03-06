@@ -430,12 +430,20 @@ def api_generate():
     try:
         prompt = request.form.get('prompt', '')
         prompt2 = request.form.get('prompt2', '')
+        if prompt2:
+            originalprompt = prompt + " || " + prompt2
+        else:
+            originalprompt = prompt
         prompt2_type = request.form.get('prompt2_type', 'complementary')
         mode = request.form.get('mode', 'text')
         lora_weight = float(request.form.get('lora_weight', 0.75))
         style = request.form.get('style') or None
         if style and style not in STYLES:
             style = None
+        if style:
+            enhanced_style = STYLES[style]
+        else:
+            enhanced_style = style
 
         if not prompt:
             return jsonify({"error": "Prompt manquant"}), 400
@@ -469,23 +477,41 @@ def api_generate():
         generated_images = []
         for _ in range(3):
             if tmp_lora_path:
-                img_b64 = sd_cpu_txt2img_lora.generate(
-                    prompt=enhanced,
-                    safetensor=tmp_lora_path,
-                    weight=lora_weight,
-                    style=style
-                )
+                cached = get_cached_image(originalprompt, enhanced_style, "lcm", "txt2img-lora")
+                if cached:
+                    set_progress(100)
+                    img_b64 = cached
+                else:
+                    img_b64 = sd_cpu_txt2img_lora.generate(
+                        prompt=enhanced,
+                        originalprompt=originalprompt,
+                        safetensor=tmp_lora_path,
+                        weight=lora_weight,
+                        style=style
+                    )
             elif image_ref:
-                img_b64 = sd_cpu_img2img.generate(
-                    init_image=image_ref,
-                    prompt=enhanced,
-                    style=style
-                )
+                cached = get_cached_image(originalprompt, enhanced_style, "lcm", "img2img")
+                if cached:
+                    set_progress(100)
+                    img_b64 = cached
+                else:
+                    img_b64 = sd_cpu_img2img.generate(
+                        init_image=image_ref,
+                        prompt=enhanced,
+                        originalprompt=originalprompt,
+                        style=style
+                    )
             else:
-                img_b64 = sd_cpu_txt2img.generate_instaflow(
-                    prompt=enhanced,
-                    style=style
-                )
+                cached = get_cached_image(originalprompt, enhanced_style, "instaflow", "txt2img")
+                if cached:
+                    set_progress(100)
+                    img_b64 = cached
+                else:
+                    img_b64 = sd_cpu_txt2img.generate_instaflow(
+                        prompt=enhanced,
+                        originalprompt=originalprompt,
+                        style=style
+                    )
             generated_images.append(img_b64)
 
         # Nettoyage fichier LoRA temporaire
