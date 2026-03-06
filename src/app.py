@@ -384,6 +384,10 @@ def publish_page():
 def ranking_page():
     return render_template('page_ranking.html')
 
+@app.route('/avatar')
+def avatar_page():
+    return render_template('avatar.html')
+
 
 # ─── API GENERATE ────────────────────────────
 
