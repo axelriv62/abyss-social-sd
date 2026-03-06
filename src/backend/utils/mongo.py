@@ -110,7 +110,7 @@ def add_image(image_blob: Binary,
     # Insert the document into the collection and return the inserted ID
     result = collection.insert_one(document)
 
-    # Recalcul clustering
+    # Recalculate clustering for all images
     docs = list(collection.find({"embedding": {"$exists": True}}))
 
     labels = compute_clusters(docs, n_clusters=3)

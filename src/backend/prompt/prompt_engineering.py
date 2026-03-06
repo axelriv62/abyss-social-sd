@@ -3,11 +3,15 @@ import torch
 
 MAX_PROMPT_LENGTH = 350
 
-# Chargement unique au démarrage (évite de recharger à chaque appel)
+# Single load at startup (avoids reloading on each call)
 _tokenizer = None
 _model = None
 
 def _load_model():
+    """
+    Load the Promptist tokenizer and model once for reuse.
+    Stores loaded models in global variables to avoid redundant loading.
+    """
     global _tokenizer, _model
     if _tokenizer is None or _model is None:
         _tokenizer = AutoTokenizer.from_pretrained("microsoft/Promptist")
@@ -17,11 +21,11 @@ def _load_model():
 
 def enhance_prompt(prompt: str) -> str:
     """
-    Améliore un prompt en utilisant microsoft/Promptist.
-    La taille maximale du prompt est de 350 caractères.
+    Enhances a prompt using microsoft/Promptist.
+    The maximum prompt length is 350 characters.
 
-    :param prompt: Le prompt initial
-    :return: Le prompt amélioré par l'IA
+    :param prompt: The initial prompt
+    :return: The prompt enhanced by the AI
     """
     _load_model()
 

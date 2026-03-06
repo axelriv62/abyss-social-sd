@@ -20,10 +20,17 @@ from backend.utils.progressbar import make_video_callback
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 def _slerp(v0: torch.Tensor, v1: torch.Tensor, alpha: float) -> torch.Tensor:
-    """Interpolation sphérique (slerp) entre deux tenseurs."""
+    """
+    Spherical linear interpolation (slerp) between two tensors.
+
+    :param v0: First tensor
+    :param v1: Second tensor
+    :param alpha: Interpolation factor (0.0 to 1.0)
+    :return: Interpolated tensor
+    """
     v0 = v0.float()
     v1 = v1.float()
-    # Normaliser pour travailler sur l'hypersphère
+    # Normalize to work on the hypersphere
     v0_n = v0 / (v0.norm(dim=-1, keepdim=True) + 1e-8)
     v1_n = v1 / (v1.norm(dim=-1, keepdim=True) + 1e-8)
     dot = (v0_n * v1_n).sum(dim=-1, keepdim=True).clamp(-1.0, 1.0)
@@ -37,7 +44,13 @@ def _slerp(v0: torch.Tensor, v1: torch.Tensor, alpha: float) -> torch.Tensor:
 
 
 def _encode_prompt(pipe, prompt: str) -> torch.Tensor:
-    """Retourne les embeddings CLIP d'un prompt (1, seq_len, hidden)."""
+    """
+    Returns the CLIP embeddings of a prompt.
+
+    :param pipe: The diffusion pipeline
+    :param prompt: Text prompt to encode
+    :return: CLIP embeddings (1, seq_len, hidden)
+    """
     tokens = pipe.tokenizer(
         prompt,
         padding="max_length",
@@ -50,7 +63,15 @@ def _encode_prompt(pipe, prompt: str) -> torch.Tensor:
 
 
 def _make_latent(pipe, seed: int, height: int = 512, width: int = 512) -> torch.Tensor:
-    """Génère un tenseur de bruit latent reproductible à partir d'un seed."""
+    """
+    Generates a reproducible latent noise tensor from a seed.
+
+    :param pipe: The diffusion pipeline
+    :param seed: Random seed for reproducibility
+    :param height: Image height (default: 512)
+    :param width: Image width (default: 512)
+    :return: Latent tensor
+    """
     generator = torch.Generator().manual_seed(seed)
     channels = pipe.unet.config.in_channels
     h = height // pipe.vae_scale_factor
@@ -65,9 +86,8 @@ def _images_to_data_uri_mp4(frames_rgb, metadata: dict, fps: int = 8) -> str:
 
     :param frames_rgb: List of frames as RGB numpy arrays (shape: HxWx3, dtype: uint8)
     :param metadata: Dictionary containing metadata about the video generation (prompts, pipeline, model, etc.)
-
     :param fps: Frames per second for the output video (default: 8)
-    :return:
+    :return: Data URI string of the MP4 video
     """
 
     # Apply watermark to each frame
@@ -77,7 +97,7 @@ def _images_to_data_uri_mp4(frames_rgb, metadata: dict, fps: int = 8) -> str:
         watermarked_frame = add_watermark(pil_frame)
         watermarked_frames.append(np.array(watermarked_frame))
 
-    # Write to a temp file (ffmpeg requires a real path, not BytesIO)
+    # Write to a temporary file (ffmpeg requires a real path, not BytesIO)
     with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp:
         tmp_path = tmp.name
 
@@ -109,7 +129,7 @@ def _images_to_data_uri_mp4(frames_rgb, metadata: dict, fps: int = 8) -> str:
     return f"data:video/mp4;base64,{b64}"
 
 
-# ── Génération ────────────────────────────────────────────────────────────────
+# ── Generation ────────────────────────────────────────────────────────────────
 
 def generate_video(originalprompt: str, prompt_a: str, prompt_b: str = "", style: str = None,
                    interpolation_option: str = "single_prompt",
@@ -117,12 +137,25 @@ def generate_video(originalprompt: str, prompt_a: str, prompt_b: str = "", style
                    guidance_scale: float = 1.0, fps: int = 8,
                    height: int = 512, width: int = 512) -> str:
     """
-    Génère une vidéo d'interpolation selon la stratégie choisie.
+    Generate an interpolation video according to the selected strategy.
 
-    - single_prompt : N images du même prompt, seed fixe (animation subtile)
-    - pos_neg       : prompt_a = positif, prompt_b = négatif (negative_prompt)
-    - double_prompt : transition SLERP coordonnée embeddings CLIP + bruit latent
-                      → frame 0 = prompt_a pur, frame N-1 = prompt_b pur
+    - single_prompt : N frames of the same prompt, fixed seed (subtle animation)
+    - pos_neg       : prompt_a = positive, prompt_b = negative (negative_prompt)
+    - double_prompt : coordinated SLERP of CLIP embeddings + latent noise
+                      → frame 0 = pure prompt_a, frame N-1 = pure prompt_b
+
+    :param originalprompt: Original prompt before enhancement
+    :param prompt_a: Primary prompt
+    :param prompt_b: Secondary prompt (optional)
+    :param style: Style to apply (optional)
+    :param interpolation_option: Interpolation strategy ('single_prompt', 'pos_neg', or 'double_prompt')
+    :param num_frames: Number of frames to generate (default: 12)
+    :param num_inference_steps: Number of inference steps (default: 4)
+    :param guidance_scale: Guidance scale factor (default: 1.0)
+    :param fps: Frames per second for output video (default: 8)
+    :param height: Image height (default: 512)
+    :param width: Image width (default: 512)
+    :return: Data URI string of the generated video
     """
     pipe = get_lcm_model_pipeline()
     frames = []
@@ -136,13 +169,13 @@ def generate_video(originalprompt: str, prompt_a: str, prompt_b: str = "", style
     prompts = [{"type": "main", "text": input_prompt_a}]
     prompts.append({"type": "original", "text": originalprompt})
 
-    # ── Pré-calcul pour double_prompt ─────────────────────────────────────────
+    # ── Pre-compute for double_prompt ─────────────────────────────────────────
     if interpolation_option == "double_prompt" and prompt_b:
         emb_a      = _encode_prompt(pipe, prompt_a)   # (1, 77, 768)
         emb_b      = _encode_prompt(pipe, prompt_b)
         emb_uncond = _encode_prompt(pipe, "")
 
-        # Deux bruits latents fixes : l'un pour le début, l'autre pour la fin
+        # Two fixed latent noises: one for the start, one for the end
         lat_a = _make_latent(pipe, seed=42,   height=height, width=width)
         lat_b = _make_latent(pipe, seed=1337, height=height, width=width)
 
@@ -179,11 +212,11 @@ def generate_video(originalprompt: str, prompt_a: str, prompt_b: str = "", style
         # ── double_prompt : SLERP embeddings + SLERP latent ───────────────────
         elif interpolation_option == "double_prompt":
             if prompt_b:
-                # 1. Interpoler les embeddings texte
+                # 1. Interpolate text embeddings
                 interp_emb = _slerp(emb_a, emb_b, alpha)          # (1, 77, 768)
 
-                # 2. Interpoler le bruit latent de départ (même alpha)
-                #    → garantit la continuité visuelle entre les frames
+                # 2. Interpolate the starting latent noise (same alpha)
+                #    → ensures visual continuity between frames
                 interp_lat = _slerp(
                     lat_a.reshape(1, -1),
                     lat_b.reshape(1, -1),
@@ -217,7 +250,7 @@ def generate_video(originalprompt: str, prompt_a: str, prompt_b: str = "", style
                 callback_on_step_end=callback
             ).images[0]
 
-        # Tag the generated image with watermark and metadata
+        # ...existing code...
         metadata = {
             "pipeline": "text2img-interpolation",
             "model": "lcm",

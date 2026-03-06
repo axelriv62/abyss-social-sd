@@ -65,7 +65,10 @@ def extract_first_frame(mp4_bytes: bytes) -> Image.Image | None:
 
 def compute_score(img: Image.Image) -> float:
     """
-    Preprocess the image for CLIP and compute the aesthetic score using the linear model
+    Preprocess the image for CLIP and compute the aesthetic score using the linear model.
+
+    :param img: PIL Image object
+    :return: Aesthetic score as a float
     """
     img_tensor = TF.resize(img, 224, transforms.InterpolationMode.LANCZOS)
     img_tensor = TF.center_crop(img_tensor, (224, 224))
@@ -109,10 +112,10 @@ def rank_images(images_b64: list[str]) -> list[str]:
 
     scored.sort(key=lambda x: x[1], reverse=True)
 
-    # Créer un mapping blob -> score pour retrouver le score de chaque image MongoDB
+    # Create a mapping blob -> score to find the score of each MongoDB image
     score_map = {img_b64: score for img_b64, score in scored}
 
-    # Persister score ET ranking pour toutes les images dans MongoDB
+    # Persist score AND ranking for all images in MongoDB
     all_images = mongo.get_all_images()
     for image in all_images:
         blob = image.get("image", {}).get("blob")

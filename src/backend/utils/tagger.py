@@ -9,18 +9,14 @@ PADDING = 10  # Padding from the edges for the watermark
 
 def add_watermark(image: PILImage) -> PILImage:
     """
-    Add a watermark (watermark) to the bottom right of an image with transparency.
+    Add a watermark to the bottom right of an image with transparency.
 
-    Args:
-        image: PIL Image object
-        opacity: Opacity level (0-255, where 255 is fully opaque)
-
-    Returns:
-        Image with watermark applied
+    :param image: PIL Image object
+    :return: Image with watermark applied
     """
     watermark = Image.open(consts.WATERMARK_PATH).convert('RGBA')
 
-    # Resize watermark to 20% of image width (maintains aspect ratio)
+    # Resize watermark to 40% of image width (maintains aspect ratio)
     scale_factor = 0.4
     new_width = int(image.width * scale_factor)
     watermark.thumbnail((new_width, new_width), Image.Resampling.LANCZOS)
@@ -49,12 +45,9 @@ def add_metadata(image: PILImage, metadata: dict) -> tuple[PILImage, PngInfo]:
     """
     Add metadata to an image (stored in PNG info).
 
-    Args:
-        image: PIL Image object
-        metadata: Dictionary of metadata (key-value pairs)
-
-    Returns:
-        Tuple of (Image, PngInfo) with metadata embedded
+    :param image: PIL Image object
+    :param metadata: Dictionary of metadata (key-value pairs)
+    :return: Tuple of (Image, PngInfo) with metadata embedded
     """
     pnginfo = PngInfo()
 
@@ -71,11 +64,9 @@ def tag_image(image: PILImage, metadata: dict) -> PILImage:
     """
     Add a watermark and metadata to an image.
 
-    Args:
-        image: PIL Image object
-        metadata: Dictionary of metadata (key-value pairs)
-    Returns:
-        Image with watermark and metadata embedded
+    :param image: PIL Image object
+    :param metadata: Dictionary of metadata (key-value pairs)
+    :return: Tuple of (Image with watermark and metadata embedded, PngInfo object)
     """
     image_with_watermark = add_watermark(image)
     tagged_image, pnginfo = add_metadata(image_with_watermark, metadata)

@@ -21,17 +21,18 @@ model = CLIPSegForImageSegmentation.from_pretrained(MODEL_NAME)
 
 def generate(init_image: "Image.Image", mask, prompt: str, originalprompt : str, style: str = None, num_inference_steps: int = 4, guidance_scale: float = 1.0) -> tuple[str, str]:
     """
-    Generate an image based on the given prompt and initial image using an img2img pipeline.
+    Generate an image based on the given prompt and initial image using an inpainting pipeline.
     The generated image is tagged with watermark and metadata before being stored in MongoDB.
 
     :param init_image: PIL Image object (required)
     :param mask: PIL Image object or prompt for the mask (required) - can be a text prompt describing what to mask or a PIL Image mask
     :param prompt: the prompt to guide the image generation (required)
+    :param originalprompt: original prompt before enhancement
     :param style: the style to apply to the generated image (optional)
     :param num_inference_steps: the number of inference steps to perform (default is 4)
     :param guidance_scale: the scale for classifier-free guidance (default is 1)
 
-    :return: PIL Image
+    :return: Tuple of (result_base64, mask_base64) - Base64 encoded PNG images
     """
 
     # Prepare mask information for metadata and storage in MongoDB

@@ -5,6 +5,16 @@ from bson import Binary
 
 
 def get_cached_image(prompt: str, style: Optional[str], model: str, pipeline: str, **kwargs) -> Optional[str]:
+    """
+    Retrieve a cached image from the database based on prompt, style, model and pipeline parameters.
+
+    :param prompt: The text prompt used for image generation
+    :param style: Optional style applied to the image
+    :param model: The model used for generation
+    :param pipeline: The pipeline used for generation (e.g., 'text2img', 'img2img')
+    :param kwargs: Additional generation parameters to match
+    :return: Base64 encoded image string if found, None otherwise
+    """
     query_filter = {
         "generation.model": model,
         "generation.pipeline": pipeline,
@@ -41,6 +51,17 @@ def get_cached_inpainting(
     mask_data_base64: Optional[str] = None,
     **kwargs
 ) -> Optional[Tuple[str, str]]:
+    """
+    Retrieve cached inpainting results (image and mask) from the database.
+
+    :param prompt: The text prompt used for inpainting
+    :param style_text: Optional style applied to the image
+    :param model: The model used for generation
+    :param mask_prompt: Optional text prompt describing the mask
+    :param mask_data_base64: Optional base64 encoded mask image
+    :param kwargs: Additional generation parameters to match
+    :return: Tuple of (image_b64, mask_b64) if found, None otherwise
+    """
     query_filter = {
         "generation.pipeline": "inpainting",
         "generation.model": model,
@@ -96,6 +117,15 @@ def get_cached_interpolation(
     model: str = "lcm",
     fps: Optional[int] = None
 ) -> Optional[str]:
+    """
+    Retrieve a cached interpolation video from the database.
+
+    :param prompt: The text prompt used for video generation
+    :param style_text: Optional style applied to the video
+    :param model: The model used for generation (default: 'lcm')
+    :param fps: Optional frames per second value to match
+    :return: Base64 encoded video string if found, None otherwise
+    """
 
     query = {
         "generation.pipeline": "text2img-interpolation",

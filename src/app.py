@@ -26,7 +26,7 @@ import os as _os
 app = Flask(__name__, template_folder=_os.path.join(_os.path.dirname(__file__), "frontend"))
 app.secret_key = 'SECRET_KEY'
 CORS(app)
-# Stockage des sessions de génération en mémoire
+# In-memory storage for generation sessions
 sessions_store = {}
 
 # ─── GENERATION ENDPOINTS ─────────────────────────────────────────────────────────────
@@ -107,7 +107,7 @@ def generate_txt2img_lora():
         if style and style not in STYLES:
             style = None
 
-        # Décoder le base64 et créer un fichier temporaire
+        # Decode base64 and create a temporary file
         safetensors_bytes = base64.b64decode(safetensors_base64)
         with tempfile.NamedTemporaryFile(delete=False, suffix='.safetensors') as tmp:
             tmp.write(safetensors_bytes)
@@ -426,8 +426,10 @@ def avatar_page():
 @app.route('/api/generate', methods=['POST'])
 def api_generate():
     """
-    Reçoit le formulaire de page1_prompt.html,
-    génère 3 images et retourne un session_id.
+    Receives form data from page1_prompt.html,
+    generates 3 images and returns a session_id.
+
+    :return: JSON response containing the session_id or an error message.
     """
     try:
         prompt = request.form.get('prompt', '')
@@ -449,9 +451,9 @@ def api_generate():
             enhanced_style = style
 
         if not prompt:
-            return jsonify({"error": "Prompt manquant"}), 400
+            return jsonify({"error": "Missing prompt"}), 400
 
-        # Construction du prompt final
+        # Build the final prompt
         enhanced = enhance_prompt(prompt)
         negative_prompt = None
 
@@ -461,7 +463,7 @@ def api_generate():
             else:
                 enhanced = enhanced + ", " + prompt2
 
-        # Gestion LoRA
+        # Handle LoRA file
         lora_file = request.files.get('lora_file')
         tmp_lora_path = None
         if lora_file and lora_file.filename:
@@ -469,14 +471,14 @@ def api_generate():
                 lora_file.save(tmp.name)
                 tmp_lora_path = tmp.name
 
-        # Gestion image de référence (mode images)
+        # Handle reference image (images mode)
         image_ref = None
         if mode == 'images':
             img_file = request.files.get('image1')
             if img_file:
                 image_ref = Image.open(img_file.stream).convert("RGB")
 
-        # Génération de 3 images
+        # Generate 3 images
         generated_images = []
 
         if tmp_lora_path:
@@ -568,15 +570,15 @@ def api_generate():
                         )
                 generated_images.append(img_b64)
 
-        # Nettoyage fichier LoRA temporaire
+        # Clean up temporary LoRA file
         if tmp_lora_path and os.path.exists(tmp_lora_path):
             os.remove(tmp_lora_path)
 
-        # Ranking — on garde uniquement la meilleure
+        # Ranking — keep only the best one
         ranked = rank_images(generated_images)
         best_b64 = ranked[0]
 
-        # Sauvegarde session avec uniquement la meilleure image
+        # Save session with only the best image
         session_id = str(uuid.uuid4())
         sessions_store[session_id] = {
             "prompt": prompt,
@@ -594,7 +596,12 @@ def api_generate():
 
 @app.route('/api/session/<session_id>', methods=['GET'])
 def api_session(session_id):
-    """Retourne les données d'une session (prompt + URLs des images)."""
+    """
+    Returns session data (prompt + image URLs).
+
+    :param session_id: The unique session identifier.
+    :return: JSON response containing prompt and image URLs or an error message.
+    """
     data = sessions_store.get(session_id)
     if not data:
         return jsonify({"error": "Session introuvable"}), 404
@@ -608,11 +615,17 @@ def api_session(session_id):
 
 @app.route('/api/image/<session_id>/<int:index>', methods=['GET'])
 def api_image(session_id, index):
-    """Retourne une image ou vidéo générée (base64 → binaire)."""
+    """
+    Returns a generated image or video (base64 → binary).
+
+    :param session_id: The unique session identifier.
+    :param index: The index of the image in the session.
+    :return: Binary response containing the image or video data.
+    """
     from flask import Response
     data = sessions_store.get(session_id)
     if not data or index >= len(data["images_data"]):
-        return jsonify({"error": "Image introuvable"}), 404
+        return jsonify({"error": "Image not found"}), 404
 
     img_b64 = data["images_data"][index]
 
@@ -633,8 +646,10 @@ def api_image(session_id, index):
 @app.route('/api/inpaint', methods=['POST'])
 def api_inpaint():
     """
-    Reçoit l'image, le masque dessiné et le prompt de modification,
-    génère 3 nouvelles images et retourne un nouveau session_id.
+    Receives the image, drawn mask, and modification prompt,
+    generates 3 new images and returns a new session_id.
+
+    :return: JSON response containing the new session_id, original image, and mask or an error message.
     """
     try:
         session_id = request.form.get('session_id')
@@ -647,22 +662,22 @@ def api_inpaint():
             style = None
 
         if not prompt:
-            return jsonify({"error": "Prompt manquant"}), 400
+            return jsonify({"error": "Missing prompt"}), 400
 
-        # Récupération de l'image source depuis la session
-        # L'URL est de la forme /api/image/<session_id>/<index>
+        # Retrieve the source image from the session
+        # The URL is in the form /api/image/<session_id>/<index>
         parts = image_url.strip('/').split('/')
         src_session_id = parts[2] if len(parts) >= 4 else session_id
         img_index = int(parts[3]) if len(parts) >= 4 else 0
 
         src_data = sessions_store.get(src_session_id)
         if not src_data:
-            return jsonify({"error": "Session source introuvable"}), 404
+            return jsonify({"error": "Source session not found"}), 404
 
         img_b64 = src_data["images_data"][img_index]
         init_image = Image.open(BytesIO(base64.b64decode(img_b64))).convert("RGB")
 
-        # Récupération du masque
+        # Retrieve the mask
         mask_file = request.files.get('mask')
         mask_image = None
         if mask_file:
@@ -697,7 +712,7 @@ def api_inpaint():
                 "mask_b64": mask_b64,
             })
 
-        # Génération inpainting — 3 variantes
+        # Inpainting generation — 3 variants
         generated_images = []
         for _ in range(3):
             result_b64, _ = sd_cpu_inpainting.generate(
@@ -709,7 +724,7 @@ def api_inpaint():
             )
             generated_images.append(result_b64)
 
-        # Ranking — on garde uniquement la meilleure variante
+        # Ranking — keep only the best variant
         ranked = rank_images(generated_images)
         best_b64 = ranked[0]
 
@@ -724,7 +739,7 @@ def api_inpaint():
             mask_image.save(mask_buf, format="PNG")
             mask_b64 = base64.b64encode(mask_buf.getvalue()).decode()
 
-        # Nouvelle session avec la meilleure image
+        # New session with the best image
         new_session_id = str(uuid.uuid4())
         sessions_store[new_session_id] = {
             "prompt": prompt,
@@ -746,7 +761,11 @@ def api_inpaint():
 
 @app.route('/api/publish', methods=['POST'])
 def api_publish():
-    """Reçoit les données de publication et sauvegarde le post en base."""
+    """
+    Receives publication data and saves the post to the database.
+
+    :return: JSON response containing success status and post_id or an error message.
+    """
     try:
         data = request.get_json()
         session_id = data.get('session_id', '')
@@ -754,7 +773,7 @@ def api_publish():
         caption = data.get('caption', '')
 
         if not session_id or not image_url or not caption:
-            return jsonify({"error": "session_id, image_url et caption sont requis"}), 400
+            return jsonify({"error": "session_id, image_url and caption are required"}), 400
 
         import user_consts as consts
         post = {

@@ -16,7 +16,14 @@ INSTAFLOW_MODEL = "XCLIU/instaflow_0_9B_from_sd_1_5"
 PERFLOW_MODEL = "hansyan/perflow-sd15-dreamshaper"
 
 def generate_instaflow(prompt: str, originalprompt : str, style: str = None):
-    """Generates an image based on the given prompt and style using the RectifiedFlowPipeline."""
+    """
+    Generates an image based on the given prompt and style using the RectifiedFlowPipeline.
+
+    :param prompt: Text prompt to guide the image generation
+    :param originalprompt: Original prompt before enhancement
+    :param style: Style to apply to the generated image (optional)
+    :return: Base64 encoded PNG image
+    """
     pipe = RectifiedFlowPipeline.from_pretrained(INSTAFLOW_MODEL, torch_dtype=torch.float32)
     pipe.to("cpu")
 
@@ -67,7 +74,14 @@ def generate_instaflow(prompt: str, originalprompt : str, style: str = None):
 
 
 def generate_perflow(prompt: str, originalprompt : str, style: str = None):
-    """Generates an image based on the given prompt and style using the StableDiffusionPipeline with PeRFlowScheduler."""
+    """
+    Generates an image based on the given prompt and style using the StableDiffusionPipeline with PeRFlowScheduler.
+
+    :param prompt: Text prompt to guide the image generation
+    :param originalprompt: Original prompt before enhancement
+    :param style: Style to apply to the generated image (optional)
+    :return: Base64 encoded PNG image
+    """
 
     pipe = StableDiffusionPipeline.from_pretrained(PERFLOW_MODEL, torch_dtype=torch.float32)
     pipe.scheduler = PeRFlowScheduler.from_config(pipe.scheduler.config, prediction_type="diff_eps", num_time_windows=4)

@@ -8,7 +8,15 @@ import subprocess
 
 
 def train_lora(images, prompt, output_dir=None, train_steps=50):
-    """Trains a LoRA model using the provided images and prompt."""
+    """
+    Trains a LoRA model using the provided images and prompt.
+
+    :param images: List of PIL Image objects for training
+    :param prompt: Text prompt describing the concept
+    :param output_dir: Directory to save the trained LoRA model (optional, creates temp directory if not provided)
+    :param train_steps: Number of training steps (default: 50)
+    :return: Path to the output directory containing the trained LoRA weights
+    """
     if output_dir is None:
         output_dir = tempfile.mkdtemp(prefix="lora_out_")
     os.makedirs(output_dir, exist_ok=True)
@@ -42,7 +50,17 @@ def train_lora(images, prompt, output_dir=None, train_steps=50):
 
 
 def generate(prompt, lora_dir, lora_name="concept", model_name="Lykon/dreamshaper-8", seed=246, steps=50):
-    """Generates an image using the specified LoRA model and prompt."""
+    """
+    Generates an image using the specified LoRA model and prompt.
+
+    :param prompt: Text prompt to guide the image generation
+    :param lora_dir: Directory containing the trained LoRA weights
+    :param lora_name: Name of the adapter (default: "concept")
+    :param model_name: Base model name to use (default: "Lykon/dreamshaper-8")
+    :param seed: Random seed for reproducibility (default: 246)
+    :param steps: Number of inference steps (default: 50)
+    :return: Base64 encoded PNG image
+    """
     pipe = DiffusionPipeline.from_pretrained(model_name).to("cpu")
 
     lora_path = os.path.join(lora_dir, "pytorch_lora_weights.safetensors")

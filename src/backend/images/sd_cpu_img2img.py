@@ -19,12 +19,13 @@ def generate(init_image: "Image.Image", prompt: str, originalprompt : str, style
 
     :param init_image: PIL Image object (required)
     :param prompt: the prompt to guide the image generation (required)
+    :param originalprompt: original prompt before enhancement
     :param style: the style to apply to the generated image (optional)
     :param num_inference_steps: the number of inference steps to perform (default is 4)
     :param guidance_scale: the scale for classifier-free guidance (default is 1)
     :param strength: the strength of the transformation applied to the initial image (default is 0.5)
 
-    :return: PIL Image
+    :return: Base64 encoded PNG image
     """
 
     # Get the LCM model pipeline and the img2img pipeline
