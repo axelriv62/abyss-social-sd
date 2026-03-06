@@ -14,6 +14,7 @@ from fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
 from backend.utils.tagger import add_watermark, add_metadata
 from backend.utils import mongo
 from user_consts import STYLES
+from backend.utils.progressbar import make_video_callback
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -110,7 +111,7 @@ def _images_to_data_uri_mp4(frames_rgb, metadata: dict, fps: int = 8) -> str:
 
 # ── Génération ────────────────────────────────────────────────────────────────
 
-def generate_video(prompt_a: str, prompt_b: str = "", style: str = None,
+def generate_video(originalprompt: str, prompt_a: str, prompt_b: str = "", style: str = None,
                    interpolation_option: str = "single_prompt",
                    num_frames: int = 12, num_inference_steps: int = 4,
                    guidance_scale: float = 1.0, fps: int = 8,
@@ -133,6 +134,7 @@ def generate_video(prompt_a: str, prompt_b: str = "", style: str = None,
         prompt_a = f"{prompt_a}, style: {STYLES[style]}"
 
     prompts = [{"type": "main", "text": input_prompt_a}]
+    prompts.append({"type": "original", "text": originalprompt})
 
     # ── Pré-calcul pour double_prompt ─────────────────────────────────────────
     if interpolation_option == "double_prompt" and prompt_b:
@@ -147,6 +149,8 @@ def generate_video(prompt_a: str, prompt_b: str = "", style: str = None,
     for i in range(num_frames):
         alpha = i / (num_frames - 1) if num_frames > 1 else 0.0
 
+        callback = make_video_callback(i, num_frames, num_inference_steps)
+
         # ── single_prompt ─────────────────────────────────────────────────────
         if interpolation_option == "single_prompt":
             gen = torch.Generator().manual_seed(42 + i)
@@ -155,6 +159,7 @@ def generate_video(prompt_a: str, prompt_b: str = "", style: str = None,
                 num_inference_steps=num_inference_steps,
                 guidance_scale=guidance_scale,
                 generator=gen,
+                callback_on_step_end=callback
             ).images[0]
 
         # ── pos_neg ───────────────────────────────────────────────────────────
@@ -167,6 +172,7 @@ def generate_video(prompt_a: str, prompt_b: str = "", style: str = None,
                 num_inference_steps=num_inference_steps,
                 guidance_scale=guidance_scale,
                 generator=gen,
+                callback_on_step_end=callback
             ).images[0]
             prompts.append({"type": "negative", "text": negative})
 
@@ -190,14 +196,17 @@ def generate_video(prompt_a: str, prompt_b: str = "", style: str = None,
                     latents=interp_lat,
                     num_inference_steps=num_inference_steps,
                     guidance_scale=guidance_scale,
+                    callback_on_step_end=callback
                 ).images[0]
 
                 prompts.append({"type": "main", "text": input_prompt_b})
+                prompts.append({"type": "original", "text": input_prompt_b})
             else:
                 out = pipe(
                     prompt=prompt_a,
                     num_inference_steps=num_inference_steps,
                     guidance_scale=guidance_scale,
+                    callback_on_step_end=callback
                 ).images[0]
 
         else:
@@ -205,6 +214,7 @@ def generate_video(prompt_a: str, prompt_b: str = "", style: str = None,
                 prompt=prompt_a,
                 num_inference_steps=num_inference_steps,
                 guidance_scale=guidance_scale,
+                callback_on_step_end=callback
             ).images[0]
 
         # Tag the generated image with watermark and metadata
