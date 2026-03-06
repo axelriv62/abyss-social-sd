@@ -506,16 +506,27 @@ def api_generate():
                 prompt_b = enhance_prompt(prompt2)
 
             for _ in range(3):
-                video_b64 = sd_cpu_text2img_interpol.generate_video(
-                    prompt_a=prompt_a,
-                    prompt_b=prompt_b,
-                    style=style,
-                    interpolation_option='single_prompt' if prompt2_type == 'negative' else 'two_prompts',
-                    num_frames=2,
-                    num_inference_steps=2,
-                    guidance_scale=1.0,
+                cached_b64 = get_cached_interpolation(
+                    prompt=originalprompt,
+                    style_text=enhanced_style,
                     fps=1
                 )
+
+                if cached_b64:
+                    set_progress(100)
+                    video_b64 = f"data:video/mp4;base64,{cached_b64}"
+                else:
+                    video_b64 = sd_cpu_text2img_interpol.generate_video(
+                        originalprompt=originalprompt,
+                        prompt_a=prompt_a,
+                        prompt_b=prompt_b,
+                        style=style,
+                        interpolation_option='single_prompt' if prompt2_type == 'negative' else 'two_prompts',
+                        num_frames=2,
+                        num_inference_steps=2,
+                        guidance_scale=1.0,
+                        fps=1
+                    )
                 generated_images.append(video_b64)
 
         else:
@@ -659,6 +670,33 @@ def api_inpaint():
 
         enhanced_prompt = enhance_prompt(prompt)
 
+        # Get the cached inpainting result if it exists
+        if style:
+            enhanced_style = STYLES[style]
+        else:
+            enhanced_style = style
+
+        cached = get_cached_inpainting(
+            prompt=prompt,
+            style_text=enhanced_style,
+            model="CIDAS/clipseg-rd64-refined",
+            mask_prompt=mask_text if mask_mode == 'text' else None,
+            mask_data_base64=None
+        )
+        if cached:
+            generated_b64, mask_b64 = cached
+            new_session_id = str(uuid.uuid4())
+            sessions_store[new_session_id] = {
+                "prompt": prompt,
+                "images": [f"/api/image/{new_session_id}/0"],
+                "images_data": [generated_b64],
+            }
+            return jsonify({
+                "session_id": new_session_id,
+                "original_b64": img_b64,
+                "mask_b64": mask_b64,
+            })
+
         # Génération inpainting — 3 variantes
         generated_images = []
         for _ in range(3):
@@ -666,6 +704,7 @@ def api_inpaint():
                 init_image=init_image,
                 mask=mask_image,
                 prompt=enhanced_prompt,
+                originalprompt=prompt,
                 style=style
             )
             generated_images.append(result_b64)
