@@ -3,11 +3,6 @@
 
 ---
 
-## Management
-You can see the issues and the work done for them on GitLab using this [link](https://gitlab.univ-artois.fr/abyss-social/stable-diffusion/-/issues?sort=created_date&state=all&first_page_size=20).
-
----
-
 ## Launch the service in local
 
 ### Requirements:
