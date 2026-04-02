@@ -9,9 +9,9 @@ WATERMARK_PATH = "../in/watermark.png"
 
 # MongoDB connection details for storing generated images and videos
 MONGO_URI = "mongodb://localhost:27017/"
-MONGO_DB = "abyss-social-sd"
-MONGO_COLLECTION = "images"
-MONGO_COLLECTION_POSTS = "posts"
+MONGO_DB = "abyss-social"
+MONGO_COLLECTION = "Images"
+MONGO_COLLECTION_POSTS = "Posts-SD"
 
 # Style descriptions for different artistic styles, which can be used as prompts or references for image generation
 STYLES = {

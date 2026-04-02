@@ -426,24 +426,25 @@ def avatar_page():
 @app.route('/api/generate', methods=['POST'])
 def api_generate():
     """
-    Receives form data from page1_prompt.html,
-    generates 3 images and returns a session_id.
+    Receives JSON body with generation parameters,
+    generates 3 images and returns the best one.
 
-    :return: JSON response containing the session_id or an error message.
+    :return: JSON response containing the best generated image (base64) or an error message.
     """
     try:
-        prompt = request.form.get('prompt', '')
-        prompt2 = request.form.get('prompt2', '')
+        data = request.get_json()
+        prompt = data.get('prompt', '')
+        prompt2 = data.get('prompt2', '')
         if prompt2:
             originalprompt = prompt + " || " + prompt2
         else:
             originalprompt = prompt
-        prompt2_type = request.form.get('prompt2_type', 'complementary')
-        mode = request.form.get('mode', 'text')
-        lora_weight = float(request.form.get('lora_weight', 0.75))
-        lora_placeholder = request.form.get('lora_placeholder') or None
-        style = request.form.get('style') or None
-        txt2img_pipeline = request.form.get('txt2img_pipeline', 'instaflow')  # 'instaflow' or 'perflow'
+        prompt2_type = data.get('prompt2_type', 'complementary')
+        mode = data.get('mode', 'text')
+        lora_weight = float(data.get('lora_weight', 0.75))
+        lora_placeholder = data.get('lora_placeholder') or None
+        style = data.get('style') or None
+        txt2img_pipeline = data.get('txt2img_pipeline', 'instaflow')  # 'instaflow' or 'perflow'
         if style and style not in STYLES:
             style = None
         if style:
@@ -464,20 +465,22 @@ def api_generate():
             else:
                 enhanced = enhanced + ", " + prompt2
 
-        # Handle LoRA file
-        lora_file = request.files.get('lora_file')
+        # Handle LoRA file (base64 encoded in JSON)
+        lora_base64 = data.get('lora_file_base64')
         tmp_lora_path = None
-        if lora_file and lora_file.filename:
-            with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(lora_file.filename)[1]) as tmp:
-                lora_file.save(tmp.name)
+        if lora_base64:
+            lora_bytes = base64.b64decode(lora_base64)
+            with tempfile.NamedTemporaryFile(delete=False, suffix='.safetensors') as tmp:
+                tmp.write(lora_bytes)
                 tmp_lora_path = tmp.name
 
-        # Handle reference image (images mode)
+        # Handle reference image (base64 encoded in JSON)
         image_ref = None
         if mode == 'images':
-            img_file = request.files.get('image1')
-            if img_file:
-                image_ref = Image.open(img_file.stream).convert("RGB")
+            img_base64 = data.get('image1_base64')
+            if img_base64:
+                img_bytes = base64.b64decode(img_base64)
+                image_ref = Image.open(BytesIO(img_bytes)).convert("RGB")
 
         # Generate 3 images
         generated_images = []
@@ -588,7 +591,9 @@ def api_generate():
             "images_data": [best_b64],  # base64 — best of 3
         }
 
-        return jsonify({"session_id": session_id})
+        print(best_b64)
+
+        return jsonify({"image": best_b64})
 
     except Exception as e:
         return jsonify({"error": str(e)}), 500
