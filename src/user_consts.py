@@ -17,7 +17,6 @@ PLACEHOLDER_IMAGE_PATH = os.path.join(IN_FOLDER, "placeholder.png")
 MONGO_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017/")
 MONGO_DB = os.getenv("MONGO_DB", "abyss-social")
 MONGO_COLLECTION = os.getenv("MONGO_COLLECTION", "Images")
-MONGO_COLLECTION_POSTS = os.getenv("MONGO_COLLECTION_POSTS", "Posts-SD")
 
 # Style descriptions for different artistic styles, which can be used as prompts or references for image generation
 STYLES = {

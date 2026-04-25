@@ -11,6 +11,7 @@ import uuid
 from user_consts import STYLES, MOCK_MODE
 
 import os as _os
+
 app = Flask(__name__, template_folder=_os.path.join(_os.path.dirname(__file__), "frontend"))
 app.secret_key = 'SECRET_KEY'
 CORS(app)
@@ -32,25 +33,41 @@ if not MOCK_MODE:
 else:
     from backend.images.mock_generator import get_placeholder_image, get_placeholder_video
 
+
     # Dummy functions to mock the progress tracking
     def set_progress(value):
         pass
+
+
     def get_progress_value():
         return 100
+
+
     def enhance_prompt(prompt):
         return prompt
+
+
     def get_top_ranked_images(top_n=None):
         return []
+
+
     def rank_images(images):
         return images if images else []
+
+
     def get_cached_image(*args, **kwargs):
         return None
+
+
     def get_cached_inpainting(*args, **kwargs):
         return None
+
+
     def get_cached_interpolation(*args, **kwargs):
         return None
 
 from init_db import check_if_collection_exists_or_create, db
+
 
 # ─── GENERATION ENDPOINTS ─────────────────────────────────────────────────────────────
 
@@ -87,7 +104,6 @@ def generate_txt2img():
         if cached:
             set_progress(100)
             return jsonify({"generated_image": cached, "from_cache": True})
-
 
         if model == 'perflow':
             image = sd_cpu_txt2img.generate_perflow(enhanced_prompt, original_prompt, style)
@@ -427,17 +443,21 @@ def get_ranking_images():
 def prompt():
     return render_template("create.html")
 
+
 @app.route('/inpainting')
 def inpainting():
     return render_template("inpainting.html")
+
 
 @app.route('/publish')
 def publish_page():
     return render_template("publish.html")
 
+
 @app.route('/ranking')
 def ranking_page():
     return render_template('ranking.html')
+
 
 @app.route('/avatar')
 def avatar_page():
@@ -797,37 +817,6 @@ def api_inpaint():
             "mask_b64": mask_b64,
         })
 
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-# ─── API PUBLISH ────────────────────────────
-
-@app.route('/api/publish', methods=['POST'])
-def api_publish():
-    """
-    Receives publication data and saves the post to the database.
-
-    :return: JSON response containing success status and post_id or an error message.
-    """
-    try:
-        data = request.get_json()
-        session_id = data.get('session_id', '')
-        image_url = data.get('image_url', '')
-        caption = data.get('caption', '')
-
-        if not session_id or not image_url or not caption:
-            return jsonify({"error": "session_id, image_url and caption are required"}), 400
-
-        import user_consts as consts
-        post = {
-            "session_id": session_id,
-            "image_url": image_url,
-            "caption": caption,
-            "published_at": datetime.now(timezone.utc)
-        }
-        result = db[consts.MONGO_COLLECTION_POSTS].insert_one(post)
-        return jsonify({"success": True, "post_id": str(result.inserted_id)})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
