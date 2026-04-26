@@ -1,5 +1,4 @@
 from datetime import datetime, timezone
-
 from flask import Flask, jsonify, request, render_template
 from flask_cors import CORS
 import base64
@@ -9,25 +8,66 @@ import tempfile
 import os
 import uuid
 
-from user_consts import STYLES
-from init_db import check_if_collection_exists_or_create, db
-from backend.ranking.rank_images import get_top_ranked_images, rank_images
-from backend.images.text2img import sd_cpu_txt2img_lora
-from backend.prompt.prompt_engineering import enhance_prompt
-from backend.images import sd_cpu_text2img_interpol, sd_cpu_img2img, sd_cpu_inpainting
-from backend.images.text2img import sd_cpu_txt2img
-from backend.utils.tagger import tag_image
-from backend.images.lora_finetuning import lora_finetuning
-from backend.utils.cache import get_cached_image, get_cached_inpainting, get_cached_interpolation
-from backend.utils.progressbar import set_progress
-from backend.utils.progressbar import get_progress as get_progress_value
+from user_consts import STYLES, MOCK_MODE
 
 import os as _os
+
 app = Flask(__name__, template_folder=_os.path.join(_os.path.dirname(__file__), "frontend"))
 app.secret_key = 'SECRET_KEY'
 CORS(app)
 # In-memory storage for generation sessions
 sessions_store = {}
+
+# Import backend modules only if not in mock mode
+if not MOCK_MODE:
+    from backend.ranking.rank_images import get_top_ranked_images, rank_images
+    from backend.images.text2img import sd_cpu_txt2img_lora
+    from backend.prompt.prompt_engineering import enhance_prompt
+    from backend.images import sd_cpu_text2img_interpol, sd_cpu_img2img, sd_cpu_inpainting
+    from backend.images.text2img import sd_cpu_txt2img
+    from backend.utils.tagger import tag_image
+    from backend.images.lora_finetuning import lora_finetuning
+    from backend.utils.cache import get_cached_image, get_cached_inpainting, get_cached_interpolation
+    from backend.utils.progressbar import set_progress
+    from backend.utils.progressbar import get_progress as get_progress_value
+else:
+    from backend.images.mock_generator import get_placeholder_image, get_placeholder_video
+
+
+    # Dummy functions to mock the progress tracking
+    def set_progress(value):
+        pass
+
+
+    def get_progress_value():
+        return 100
+
+
+    def enhance_prompt(prompt):
+        return prompt
+
+
+    def get_top_ranked_images(top_n=None):
+        return []
+
+
+    def rank_images(images):
+        return images if images else []
+
+
+    def get_cached_image(*args, **kwargs):
+        return None
+
+
+    def get_cached_inpainting(*args, **kwargs):
+        return None
+
+
+    def get_cached_interpolation(*args, **kwargs):
+        return None
+
+from init_db import check_if_collection_exists_or_create, db
+
 
 # ─── GENERATION ENDPOINTS ─────────────────────────────────────────────────────────────
 
@@ -64,7 +104,6 @@ def generate_txt2img():
         if cached:
             set_progress(100)
             return jsonify({"generated_image": cached, "from_cache": True})
-
 
         if model == 'perflow':
             image = sd_cpu_txt2img.generate_perflow(enhanced_prompt, original_prompt, style)
@@ -404,17 +443,21 @@ def get_ranking_images():
 def prompt():
     return render_template("create.html")
 
+
 @app.route('/inpainting')
 def inpainting():
     return render_template("inpainting.html")
+
 
 @app.route('/publish')
 def publish_page():
     return render_template("publish.html")
 
+
 @app.route('/ranking')
 def ranking_page():
     return render_template('ranking.html')
+
 
 @app.route('/avatar')
 def avatar_page():
@@ -434,26 +477,42 @@ def api_generate():
     try:
         data = request.get_json()
         prompt = data.get('prompt', '')
+        style = data.get('style') or None
+
+        if not prompt:
+            return jsonify({"error": "Missing prompt"}), 400
+
+        # Validate style if provided
+        if style and style not in STYLES:
+            style = None
+
+        # MOCK MODE: return placeholder immediately
+        if MOCK_MODE:
+            session_id = str(uuid.uuid4())
+            sessions_store[session_id] = {
+                "prompt": prompt,
+                "images": [f"/api/image/{session_id}/0"],
+                "images_data": [get_placeholder_image()],
+            }
+            return jsonify({"image": get_placeholder_image()})
+
+        # FULL MODE: proceed with actual generation
         prompt2 = data.get('prompt2', '')
         if prompt2:
             originalprompt = prompt + " || " + prompt2
         else:
             originalprompt = prompt
+
         prompt2_type = data.get('prompt2_type', 'complementary')
         mode = data.get('mode', 'text')
         lora_weight = float(data.get('lora_weight', 0.75))
         lora_placeholder = data.get('lora_placeholder') or None
-        style = data.get('style') or None
-        txt2img_pipeline = data.get('txt2img_pipeline', 'instaflow')  # 'instaflow' or 'perflow'
-        if style and style not in STYLES:
-            style = None
+        txt2img_pipeline = data.get('txt2img_pipeline', 'instaflow')
+
         if style:
             enhanced_style = STYLES[style]
         else:
             enhanced_style = style
-
-        if not prompt:
-            return jsonify({"error": "Missing prompt"}), 400
 
         # Build the final prompt
         enhanced = enhance_prompt(prompt)
@@ -590,8 +649,6 @@ def api_generate():
             "images": [f"/api/image/{session_id}/0"],
             "images_data": [best_b64],  # base64 — best of 3
         }
-
-        print(best_b64)
 
         return jsonify({"image": best_b64})
 
@@ -764,37 +821,6 @@ def api_inpaint():
         return jsonify({"error": str(e)}), 500
 
 
-# ─── API PUBLISH ────────────────────────────
-
-@app.route('/api/publish', methods=['POST'])
-def api_publish():
-    """
-    Receives publication data and saves the post to the database.
-
-    :return: JSON response containing success status and post_id or an error message.
-    """
-    try:
-        data = request.get_json()
-        session_id = data.get('session_id', '')
-        image_url = data.get('image_url', '')
-        caption = data.get('caption', '')
-
-        if not session_id or not image_url or not caption:
-            return jsonify({"error": "session_id, image_url and caption are required"}), 400
-
-        import user_consts as consts
-        post = {
-            "session_id": session_id,
-            "image_url": image_url,
-            "caption": caption,
-            "published_at": datetime.now(timezone.utc)
-        }
-        result = db[consts.MONGO_COLLECTION_POSTS].insert_one(post)
-        return jsonify({"success": True, "post_id": str(result.inserted_id)})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
 if __name__ == '__main__':
     check_if_collection_exists_or_create()
-    app.run(debug=True, port=5005)
+    app.run(host='0.0.0.0', port=5005, debug=False)

@@ -40,10 +40,20 @@ To launch the service in local, follow the steps below:
    python3 -m venv venv
    source venv/bin/activate
    ```
+
+To run the full service with image generation capabilities, follow the step below:
 2. Install the required dependencies:
    ```bash
    pip install -r requirements.txt
    ```
+
+To run only the service without image generation capabilities with placeholder image, follow the step below:
+
+2. Install the required dependencies:
+   ```bash
+      pip install -r requirements-mock.txt
+      ```
+
 3. Start the application:
    ```bash
    python src/app.py
@@ -54,12 +64,16 @@ You can access it by navigating to [localhost:5005](http://localhost:5005) in yo
 
 ---
 
-## Launch the service using Podman (not fully working yet)
+## Launch the service using Podman
 
-To launch the service using Podman, follow the steps below:
+To launch the service using Podman, you also got the same two possibilities:
+
+### Run the full service with image generation capabilities:
+To run the full service with image generation capabilities, follow the steps below:
+
 1. Build the image using the provided ContainerFile:
    ```bash
-   podman build -t abyss-social-sd:v1.0 --arch=amd64 -f Containerfile .
+   podman build -t abyss-social-sd:full --build-arg BUILD_TYPE=full .
    ```
 2. Create a Podman pod to run the service and its dependencies:
    ```bash
@@ -71,8 +85,28 @@ To launch the service using Podman, follow the steps below:
    ```
 4. Run the container within the pod:
     ```bash
-   podman run -d --pod abyss-social-sd-pod --name abyss-social-sd abyss-social-sd:v1.0
+   podman run -d --pod abyss-social-sd-pod --name abyss-social-sd -e MOCK_MODE=false abyss-social-sd:full
    ```
    
+### Run only the service without image generation capabilities (mocked responses):
+To run only the service without image generation capabilities with placeholder image, follow the steps below:
+
+1. Build the image using the provided ContainerFile:
+   ```bash
+   podman build -t abyss-social-sd:mock --build-arg BUILD_TYPE=mock .
+   ```
+2. Create a Podman pod to run the service and its dependencies:
+   ```bash
+    podman pod create --name abyss-social-sd-pod -p 5005:5005
+    ```
+3. Start a MongoDB container within the pod:
+    ```bash
+   podman run -d --pod abyss-social-sd-pod --name mongo mongo:latest
+   ```
+4. Run the container within the pod:
+    ```bash
+   podman run -d --pod abyss-social-sd-pod --name abyss-social-sd abyss-social-sd:mock
+   ```
+
 After executing these commands, the service will be running and accessible on port 5005.<br>
 You can access it by navigating to [localhost:5005](http://localhost:5005) in your web browser to use the UI or send API requests to the endpoints.
